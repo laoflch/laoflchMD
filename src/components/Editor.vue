@@ -635,6 +635,9 @@ function onPreviewBlur(e: FocusEvent) {
   // 避免仅操作 UI 就把预览 DOM 做一次有损 Markdown 逆转换
   const next = e.relatedTarget as HTMLElement | null
   if (next?.closest?.('.find-bar, .code-block-bar')) return
+  // 只有真正编辑过（input 事件）才反写。双击选中代码/正文同样会触发 blur，
+  // 若不加这道闸，选中一下就整篇走一次 HTML→Markdown 逆转换，表格等结构会被打散。
+  if (!store.previewEdited) return
   store.setContentFromHtml(el.innerHTML)
 }
 
@@ -668,6 +671,7 @@ function onPreviewKeydown(e: KeyboardEvent) {
   // Ctrl+Enter = 提交修改（同步到 Markdown 并重渲染）
   if (e.ctrlKey && e.key === 'Enter') {
     e.preventDefault()
+    if (!store.previewEdited) return
     const el = e.target as HTMLElement
     if (el?.innerHTML !== undefined) {
       store.setContentFromHtml(el.innerHTML)

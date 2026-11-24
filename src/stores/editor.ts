@@ -6,6 +6,7 @@ import { useToastStore } from './toast'
 import { useEditorDom } from '../composables/useEditorDom'
 import MarkdownIt from 'markdown-it'
 import TurndownService from 'turndown'
+import { gfm } from 'turndown-plugin-gfm'
 import { createHighlighterCore, isPlainLang, type HighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import type { ShikiTransformer } from '@shikijs/types'
@@ -253,6 +254,10 @@ function getTurndown(): TurndownService {
     emDelimiter: '*'
   })
 
+  // GFM 规则（表格 / 删除线 / 任务列表）：预览区改过之后回写 Markdown 时保留这些结构，
+  // 否则 turndown 默认会把表格拆成一堆独立段落，看起来就是「格式乱了」
+  turndown.use(gfm)
+
   // 额外的代码块规则：从 Shiki 生成的结构（class="code-block" + language-xxx）恢复原始代码
   turndown.addRule('codeBlockHighlighted', {
     filter: (node: any) =>
@@ -356,6 +361,9 @@ function hello() {
   const viewMode = ref<ViewMode>('preview')
   const isDarkTheme = ref(false)
   const isModified = ref(false)
+  // 预览区是否发生过真实编辑（input 事件）。只有为 true 时才允许把预览 DOM 逆转换回 Markdown，
+  // 否则仅仅是点选 / 双击选中文字（会触发 blur）也会走一次有损转换，把表格等结构打散。
+  const previewEdited = ref(false)
   // 文件索引状态变更计数：重建/清理索引后自增，通知文件树与 S3 列表刷新索引标签
   const indexRefreshVersion = ref(0)
 
@@ -493,11 +501,13 @@ function hello() {
     mdText = mdText.replace(/\n\n(\u0000+)\n\n/g, (_: string, z: string) => '\n\n' + '\n'.repeat(z.length))
     mdText = mdText.replace(/\u0000/g, '\n')
     setContent(mdText.trim())
+    previewEdited.value = false
   }
 
   // 预览区(contenteditable)每次内容变动时调用，仅标记为未保存，不做重渲染、不入历史
   function markModified() {
     isModified.value = true
+    previewEdited.value = true
   }
 
   // 预览区切换某个代码块的语言：仅改变预览高亮，保存时才写回源码围栏
@@ -538,12 +548,15 @@ function hello() {
 
   // 加载文件内容（从文件树/S3 打开时调用）：设置内容、重置历史、标记为未修改
   function loadFile(contentText: string, path: string | null, s3: { bucket: string; key: string } | null = null) {
-    history.value = [contentText]
+    // 去掉 UTF-8 BOM：否则首行会被解析成普通段落（"# 标题" 不成为标题）
+    const text = contentText.replace(/^\uFEFF/, '')
+    history.value = [text]
     historyIndex = 0
-    content.value = contentText
+    content.value = text
     filePath.value = path
     s3Source.value = s3
     isModified.value = false
+    previewEdited.value = false
     codeLangOverrides.clear()
   }
 
@@ -594,12 +607,12 @@ function hello() {
   function syncEditablePreviewToContent() {
     // YAML / HTML 预览为只读，不允许从预览 DOM 反写内容
     if (!isMarkdownFile.value) return
+    // 没有在预览区真正编辑过（例如只是点选、双击选中文字、切换视图）就跳过逆转换：
+    // 预览 DOM 里带着代码块工具条等装饰节点，与 renderedHtml 永远不相等，
+    // 直接回写等于每次保存都做一次有损转换（表格会被拆成段落）。
+    if (!previewEdited.value) return
     const html = useEditorDom().getEditableHtml()
-    if (html !== null) {
-      // 预览 DOM 与渲染结果一致（用户未编辑）时跳过逆转换，保留原始 Markdown，避免有损转换
-      if (html === renderedHtml.value) return
-      setContentFromHtml(html)
-    }
+    if (html !== null) setContentFromHtml(html)
   }
 
   // 保存后刷新索引：删除该文件旧的全文/向量索引与 Raft 状态，
@@ -740,6 +753,7 @@ function hello() {
     setContentFromHtml,
     setCodeBlockLang,
     markModified,
+    previewEdited,
     loadFile,
     setFilePath,
     setS3Source,
