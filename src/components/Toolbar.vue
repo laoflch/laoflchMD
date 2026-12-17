@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useEditorStore, type ViewMode } from '../stores/editor'
+import { type EditorFormatKind } from '../composables/useEditorDom'
 import { useFindReplace } from '../composables/useFindReplace'
 import { useSettingsStore } from '../stores/settings'
 
@@ -24,20 +25,21 @@ const viewModes: { value: ViewMode; label: string; icon: string }[] = [
   { value: 'preview', label: '预览', icon: '📖' }
 ]
 
-const formattingTools = [
-  { label: '粗体', icon: 'B', action: () => store.insertText('**', '**'), style: 'font-weight: 700' },
-  { label: '斜体', icon: 'I', action: () => store.insertText('*', '*'), style: 'font-style: italic' },
-  { label: '删除线', icon: 'S', action: () => store.insertText('~~', '~~'), style: 'text-decoration: line-through' },
-  { label: '分隔符', icon: '—', action: () => store.insertText('\n\n---\n\n') },
-  { label: '标题', icon: 'H', action: () => store.insertText('## ') },
-  { label: '引用', icon: '❝', action: () => store.insertText('> ') },
-  { label: '无序列表', icon: '•', action: () => store.insertText('- ') },
-  { label: '有序列表', icon: '1.', action: () => store.insertText('1. ') },
-  { label: '代码块', icon: '</>', action: () => store.insertText('\n```\n', '\n```\n') },
-  { label: '表格', icon: '⊞', action: () => store.insertText('\n| 标题 | 内容 |\n|------|------|\n| 单元格 | 单元格 |\n') },
-  { label: '链接', icon: '🔗', action: () => store.insertText('[链接文本](', ')') },
-  { label: '图片', icon: '🖼', action: () => store.insertText('![图片描述](', ')') },
-  { label: '任务列表', icon: '☑', action: () => store.insertText('- [ ] ') }
+// 每个动作带一个 kind：编辑态写成 Markdown 标记，预览态直接改可编辑预览的 DOM
+const formattingTools: { label: string; icon: string; kind: EditorFormatKind; style?: string }[] = [
+  { label: '粗体', icon: 'B', kind: 'bold', style: 'font-weight: 700' },
+  { label: '斜体', icon: 'I', kind: 'italic', style: 'font-style: italic' },
+  { label: '删除线', icon: 'S', kind: 'strike', style: 'text-decoration: line-through' },
+  { label: '分隔符', icon: '—', kind: 'hr' },
+  { label: '标题', icon: 'H', kind: 'h2' },
+  { label: '引用', icon: '❝', kind: 'quote' },
+  { label: '无序列表', icon: '•', kind: 'ul' },
+  { label: '有序列表', icon: '1.', kind: 'ol' },
+  { label: '代码块', icon: '</>', kind: 'code' },
+  { label: '表格', icon: '⊞', kind: 'table' },
+  { label: '链接', icon: '🔗', kind: 'link' },
+  { label: '图片', icon: '🖼', kind: 'image' },
+  { label: '任务列表', icon: '☑', kind: 'task' }
 ]
 
 async function handleNew() {
@@ -127,7 +129,8 @@ function toggleFind() {
         :key="tool.label"
         class="tool-btn formatting-btn"
         :title="tool.label"
-        @click="tool.action()"
+        @mousedown.prevent
+        @click="store.applyFormat(tool.kind)"
       >
         <span class="tool-icon" :style="tool.style">{{ tool.icon }}</span>
       </button>

@@ -38,6 +38,10 @@ declare global {
       // Menu event listeners
       onNewFile: (callback: () => void) => () => void
       onOpenFile: (callback: () => void) => () => void
+      onOpenPath: (
+        callback: (target: { path: string; kind: 'file' | 'directory'; dir: string }) => void
+      ) => () => void
+      rendererReady: () => void
       onSaveFile: (callback: () => void) => () => void
       onSaveAsFile: (callback: () => void) => () => void
       onExportHtml: (callback: () => void) => () => void

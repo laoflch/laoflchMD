@@ -10,7 +10,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const version = ref('1.0.14')
+const version = ref('1.0.15')
 const notes = ref<VersionNote[]>([])
 
 onMounted(async () => {

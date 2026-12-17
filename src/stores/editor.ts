@@ -3,8 +3,9 @@ import { ref, computed, watch } from 'vue'
 import { useS3Store } from './s3'
 import { useSettingsStore } from './settings'
 import { useToastStore } from './toast'
-import { useEditorDom } from '../composables/useEditorDom'
+import { useEditorDom, type EditorFormatKind } from '../composables/useEditorDom'
 import MarkdownIt from 'markdown-it'
+import taskLists from 'markdown-it-task-lists'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import { createHighlighterCore, isPlainLang, type HighlighterCore } from 'shiki/core'
@@ -191,6 +192,10 @@ const md = new MarkdownIt({
   }
 })
 
+// GFM 任务列表：把 "- [ ] 待办" 渲染成真正的复选框（可点击勾选），
+// 回写时由 turndown 的 taskListItems 规则按勾选状态还原成 [ ] / [x]
+md.use(taskLists, { enabled: true })
+
 // 给渲染出的标题加 id 锚点，便于大纲跳转
 function slugify(text: string): string {
   return text
@@ -279,6 +284,32 @@ function getTurndown(): TurndownService {
       }
       const code = clone.textContent || ''
       return '\n\n```' + lang + '\n' + code.replace(/\n$/, '') + '\n```\n\n'
+    }
+  })
+
+  // 任务列表：预览里是 <li>[ ] 文案</li>，turndown 默认会把方括号转义成 \[ \]，
+  // 回写后就变成普通列表项，这里直接还原成 GFM 的 "- [ ] 文案"
+  turndown.addRule('taskListItem', {
+    filter: (node: any) =>
+      node.nodeName === 'LI' && /^\s*\[[ xX]\]/.test(node.textContent || ''),
+    replacement: function (_content: string, node: any) {
+      const raw = (node.textContent || '').replace(/^\s+/, '')
+      const done = /^\[[xX]\]/.test(raw)
+      const text = raw.replace(/^\[[ xX]\]\s*/, '').trim()
+      return '\n- ' + (done ? '[x]' : '[ ]') + ' ' + text + '\n'
+    }
+  })
+
+  // 任务列表（复选框版）：markdown-it-task-lists 渲染出的 li 里带 input，
+  // 默认 li 规则会写成 "-   [ ]  文本"，这里统一还原成干净的 "- [ ] 文本"
+  turndown.addRule('taskListItemCheckbox', {
+    filter: (node: any) =>
+      node.nodeName === 'LI' &&
+      Boolean(node.querySelector?.(':scope > input[type="checkbox"]')),
+    replacement: function (content: string, node: any) {
+      const box = node.querySelector(':scope > input[type="checkbox"]')
+      const text = content.replace(/^\s*\[[ xX]\]\s*/, '').trim()
+      return '\n- ' + (box?.checked ? '[x]' : '[ ]') + ' ' + text + '\n'
     }
   })
 
@@ -591,6 +622,31 @@ function hello() {
     setContent(next)
   }
 
+  // 工具栏格式化：编辑态（CodeMirror / textarea）写 Markdown 标记；
+  // 预览态没有文本编辑器，直接改写可编辑预览的 DOM（保存时再逆转换回 Markdown）
+  const MARKDOWN_FORMAT: Record<EditorFormatKind, [string, string]> = {
+    bold: ['**', '**'],
+    italic: ['*', '*'],
+    strike: ['~~', '~~'],
+    hr: ['\n\n---\n\n', ''],
+    h2: ['## ', ''],
+    quote: ['> ', ''],
+    ul: ['- ', ''],
+    ol: ['1. ', ''],
+    code: ['\n```\n', '\n```\n'],
+    table: ['\n| 标题 | 内容 |\n|------|------|\n| 单元格 | 单元格 |\n', ''],
+    link: ['[链接文本](', ')'],
+    image: ['![图片描述](', ')'],
+    task: ['- [ ] ', '']
+  }
+
+  function applyFormat(kind: EditorFormatKind) {
+    const dom = useEditorDom()
+    if (!dom.hasTextEditor() && dom.formatInPreview(kind)) return
+    const [before, after] = MARKDOWN_FORMAT[kind]
+    insertText(before, after)
+  }
+
   function newFile() {
     loadFile('', null, null)
   }
@@ -600,6 +656,26 @@ function hello() {
     if (result) {
       loadFile(result.content, result.filePath, null)
     }
+  }
+
+  // 外部要求打开的目录（启动参数、二次启动、文件管理器双击）。
+  // 侧栏默认是收起状态（FileTree 未挂载），先记在这里，等文件树挂载或监听时消费。
+  const pendingOpenDir = ref<string | null>(null)
+  function requestOpenDir(dir: string) {
+    pendingOpenDir.value = dir
+  }
+  function consumeOpenDir(): string | null {
+    const dir = pendingOpenDir.value
+    pendingOpenDir.value = null
+    return dir
+  }
+
+  // 按绝对路径打开文件（启动参数、二次启动、文件管理器双击）
+  async function openFilePath(targetPath: string) {
+    const content = await window.api.readFile(targetPath)
+    if (content === null) return false
+    loadFile(content, targetPath, null)
+    return true
   }
 
   // 若当前处于可编辑预览态（contenteditable），先把 DOM 中的最新内容同步回 content.value，
@@ -761,8 +837,13 @@ function hello() {
     toggleTheme,
     setTheme,
     insertText,
+    applyFormat,
     newFile,
     openFile,
+    openFilePath,
+    pendingOpenDir,
+    requestOpenDir,
+    consumeOpenDir,
     saveFile,
     saveFileAs,
     undo,

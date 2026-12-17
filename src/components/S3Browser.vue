@@ -28,8 +28,8 @@ function raftCfg(): RaftConfig {
 }
 
 async function checkIndexed(keys: string[]) {
-  // 索引服务关闭时不检测，清空「全文」「向量」标签
-  if (!settings.indexEnabled) {
+  // 索引服务关闭、或 Raft 索引状态关闭（状态无从查询）时不检测，清空「全文」「向量」标签
+  if (!settings.indexEnabled || !settings.raftEnabled) {
     indexedKeys.value = new Set()
     vectorIndexedKeys.value = new Set()
     return

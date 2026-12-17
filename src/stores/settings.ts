@@ -35,6 +35,7 @@ interface PersistedSettings {
   vectorChunkOverlap: number
   vectorSearchTopK: number
   vectorSearchMaxDistance: number
+  raftEnabled: boolean
   raftHost: string
   raftProtocol: IndexProtocol
   raftGrpcPort: string
@@ -71,6 +72,8 @@ export const useSettingsStore = defineStore('settings', () => {
   // 向量检索：距离上限（只保留 distance < 该值的结果），0 表示不筛选
   const vectorSearchMaxDistance = ref(0.4)
   // Raft KV：保存每个文件索引状态（key 为 "INDEX" + \0 + blake3）的目标服务
+  // 独立开关：关闭后不再读写 Raft 索引状态（文件树/对象列表不显示全文、向量标签）
+  const raftEnabled = ref(true)
   const raftProtocol = ref<IndexProtocol>('grpc')
   const raftHost = ref(DEFAULT_RAFT_HOST)
   const raftGrpcPort = ref(DEFAULT_RAFT_GRPC_PORT)
@@ -103,6 +106,7 @@ export const useSettingsStore = defineStore('settings', () => {
         if (typeof saved.vectorSearchMaxDistance === 'number') {
           vectorSearchMaxDistance.value = saved.vectorSearchMaxDistance
         }
+        if (typeof saved.raftEnabled === 'boolean') raftEnabled.value = saved.raftEnabled
         if (saved.raftHost) raftHost.value = saved.raftHost
         if (saved.raftProtocol === 'grpc' || saved.raftProtocol === 'rest') {
           raftProtocol.value = saved.raftProtocol
@@ -135,6 +139,7 @@ export const useSettingsStore = defineStore('settings', () => {
       vectorChunkOverlap,
       vectorSearchTopK,
       vectorSearchMaxDistance,
+      raftEnabled,
       raftHost,
       raftProtocol,
       raftGrpcPort,
@@ -159,6 +164,7 @@ export const useSettingsStore = defineStore('settings', () => {
         vectorChunkOverlap: vectorChunkOverlap.value,
         vectorSearchTopK: vectorSearchTopK.value,
         vectorSearchMaxDistance: vectorSearchMaxDistance.value,
+        raftEnabled: raftEnabled.value,
         raftHost: raftHost.value,
         raftProtocol: raftProtocol.value,
         raftGrpcPort: raftGrpcPort.value,
@@ -186,6 +192,7 @@ export const useSettingsStore = defineStore('settings', () => {
     vectorChunkOverlap,
     vectorSearchTopK,
     vectorSearchMaxDistance,
+    raftEnabled,
     raftHost,
     raftProtocol,
     raftGrpcPort,

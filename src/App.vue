@@ -83,6 +83,20 @@ onMounted(async () => {
     const cleanup = window.api.onOpenFile(() => store.openFile())
     cleanupFns.push(cleanup)
   }
+  // 启动参数 / 二次启动带来的路径：打开文件或把目录载入左侧文件树
+  if (window.api.onOpenPath) {
+    const cleanup = window.api.onOpenPath(async (target) => {
+      if (target.kind === 'file') {
+        await store.openFilePath(target.path)
+      }
+      if (target.dir) {
+        // 侧栏默认收起（FileTree 未挂载），通过 store 传递，等文件树挂载后消费
+        store.requestOpenDir(target.dir)
+        showSidebar.value = true
+      }
+    })
+    cleanupFns.push(cleanup)
+  }
   if (window.api.onSaveFile) {
     const cleanup = window.api.onSaveFile(() => store.saveFile())
     cleanupFns.push(cleanup)
@@ -117,6 +131,9 @@ onMounted(async () => {
     const cleanup = window.api.onAbout(() => (showAbout.value = true))
     cleanupFns.push(cleanup)
   }
+
+  // 所有监听都挂好了，通知主进程投递启动时带过来的路径
+  window.api.rendererReady?.()
 })
 
 // Global keyboard shortcuts

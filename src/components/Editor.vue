@@ -627,6 +627,16 @@ function onPreviewInput() {
   store.markModified()
 }
 
+// 预览区任务列表复选框：勾选状态是 DOM 属性，序列化为 HTML 时不会保留，
+// 这里同步成 checked 属性，保存时 turndown 才能读到真实的勾选状态
+function onPreviewChange(e: Event) {
+  const el = e.target as HTMLInputElement
+  if (!el || el.tagName !== 'INPUT' || el.type !== 'checkbox') return
+  el.toggleAttribute('checked', el.checked)
+  previewDirty.value = true
+  store.markModified()
+}
+
 // Preview editable mode: sync to Markdown on blur
 function onPreviewBlur(e: FocusEvent) {
   const el = e.target as HTMLElement
@@ -982,6 +992,7 @@ watch(
           class="preview-content markdown-body"
           :contenteditable="store.fileType === 'markdown'"
           @input="onPreviewInput"
+          @change="onPreviewChange"
           @blur="onPreviewBlur"
           @keydown="onPreviewKeydown"
           spellcheck="true"

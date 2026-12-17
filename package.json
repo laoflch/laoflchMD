@@ -1,6 +1,6 @@
 {
   "name": "laoflchmd",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Cross-platform Markdown Editor built with Electron + Vue 3",
   "author": "laoflch <laoflch@example.com>",
   "main": "./out/main/index.js",
@@ -70,8 +70,24 @@
       "target": [
         "AppImage"
       ],
-      "icon": "resources"
+      "icon": "resources/icon.png"
     },
+    "fileAssociations": [
+      {
+        "ext": "md",
+        "name": "Markdown 文档",
+        "description": "Markdown 文档",
+        "mimeType": "text/markdown",
+        "role": "Editor"
+      },
+      {
+        "ext": "markdown",
+        "name": "Markdown 文档",
+        "description": "Markdown 文档",
+        "mimeType": "text/markdown",
+        "role": "Editor"
+      }
+    ],
     "electronDist": "node_modules/electron/dist",
     "files": [
       "**/*",

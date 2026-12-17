@@ -40,6 +40,14 @@ electron.contextBridge.exposeInMainWorld("api", {
     electron.ipcRenderer.on("menu-open-file", callback);
     return () => electron.ipcRenderer.removeListener("menu-open-file", callback);
   },
+  // 启动参数 / 二次启动 / macOS open-file 带来的打开目标（文件或目录）
+  onOpenPath: (callback) => {
+    const handler = (_event, target) => callback(target);
+    electron.ipcRenderer.on("app:open-path", handler);
+    return () => electron.ipcRenderer.removeListener("app:open-path", handler);
+  },
+  // 告诉主进程渲染层已挂载，可以投递待打开的路径了
+  rendererReady: () => electron.ipcRenderer.send("app:renderer-ready"),
   onSaveFile: (callback) => {
     electron.ipcRenderer.on("menu-save-file", callback);
     return () => electron.ipcRenderer.removeListener("menu-save-file", callback);

@@ -98,12 +98,23 @@ function onDocumentKeydown(e: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onDocumentKeydown)
+  // 挂载前到达的打开请求（双击 .md 启动时侧栏可能还没展开）
+  const pending = store.consumeOpenDir()
+  if (pending) void openExplicitDir(pending)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onDocumentKeydown)
 })
+
+// 已挂载时收到新的打开请求（二次启动复用窗口）
+watch(
+  () => store.pendingOpenDir,
+  (dir) => {
+    if (dir) void openExplicitDir(dir)
+  }
+)
 
 /** 逐级展开文件所在的所有子目录 */
 async function expandToPath(filePath: string) {
@@ -194,6 +205,19 @@ async function openDirectory() {
   }
 }
 
+// 外部要求打开目录（启动参数、二次启动、文件管理器双击）：
+// 直接以该目录为根刷新树，并选中/展开当前正在编辑的文件
+let explicitDirOpened = false
+async function openExplicitDir(dir: string) {
+  explicitDirOpened = true
+  store.consumeOpenDir()
+  await openDir(dir)
+  if (store.filePath) {
+    selectedPath.value = store.filePath
+    void expandToPath(store.filePath)
+  }
+}
+
 async function selectNode(entry: FileEntry) {
   if (entry.isDirectory) {
     // 点击目录：选中并展开/收起
@@ -253,25 +277,20 @@ const vectorOff = computed(() => !settings.indexEnabled || !settings.vectorTextE
 // 右键目标为 YAML / HTML 文件时，索引相关菜单项禁用（索引服务暂只支持 Markdown）
 const indexTargetUnsupported = computed(() => !contextMenu.value.isDirectory && !contextMenu.value.isMarkdown)
 
-// 开关变化时同步刷新「全文」标签：关闭清空，重新打开时重新检测
-watch([() => settings.indexEnabled, () => settings.fulltextEnabled], () => {
-  if (fulltextOff.value) {
-    indexedPaths.value = new Set()
+// 开关变化时同步刷新「全文」「向量」标签：关闭清空，重新打开时重新检测
+watch(
+  [
+    () => settings.indexEnabled,
+    () => settings.fulltextEnabled,
+    () => settings.vectorTextEnabled,
+    () => settings.raftEnabled
+  ],
+  () => {
+    if (fulltextOff.value) indexedPaths.value = new Set()
+    if (vectorOff.value) vectorIndexedPaths.value = new Set()
+    if (rootDir.value) checkIndexed(treeData.value)
   }
-  if (rootDir.value) {
-    checkIndexed(treeData.value)
-  }
-})
-
-// 开关变化时同步刷新「向量」标签
-watch([() => settings.indexEnabled, () => settings.vectorTextEnabled], () => {
-  if (vectorOff.value) {
-    vectorIndexedPaths.value = new Set()
-  }
-  if (rootDir.value) {
-    checkIndexed(treeData.value)
-  }
-})
+)
 
 // 保存后重建索引完成：重新检测当前目录的「全文」「向量」标签
 watch(() => store.indexRefreshVersion, () => {
@@ -464,8 +483,8 @@ function raftCfg(): RaftConfig {
 }
 
 async function checkIndexed(files: FileEntry[]) {
-  // 索引服务关闭时不检测，清空「全文」「向量」标签
-  if (!settings.indexEnabled) {
+  // 索引服务关闭、或 Raft 索引状态关闭（状态无从查询）时不检测，清空「全文」「向量」标签
+  if (!settings.indexEnabled || !settings.raftEnabled) {
     indexedPaths.value = new Set()
     vectorIndexedPaths.value = new Set()
     return
@@ -804,6 +823,8 @@ onMounted(async () => {
     lastDir = null
   }
   if (!lastDir) lastDir = localStorage.getItem('lastOpenedDir')
+  // 外部已经指定了要打开的目录（启动参数/文件管理器），不要再拿上次的目录覆盖
+  if (explicitDirOpened) return
   if (lastDir) {
     await openDir(lastDir)
   }

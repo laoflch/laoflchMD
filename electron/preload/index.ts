@@ -49,6 +49,17 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('menu-open-file', callback)
     return () => ipcRenderer.removeListener('menu-open-file', callback)
   },
+  // 启动参数 / 二次启动 / macOS open-file 带来的打开目标（文件或目录）
+  onOpenPath: (callback: (target: { path: string; kind: 'file' | 'directory'; dir: string }) => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      target: { path: string; kind: 'file' | 'directory'; dir: string }
+    ) => callback(target)
+    ipcRenderer.on('app:open-path', handler)
+    return () => ipcRenderer.removeListener('app:open-path', handler)
+  },
+  // 告诉主进程渲染层已挂载，可以投递待打开的路径了
+  rendererReady: () => ipcRenderer.send('app:renderer-ready'),
   onSaveFile: (callback: () => void) => {
     ipcRenderer.on('menu-save-file', callback)
     return () => ipcRenderer.removeListener('menu-save-file', callback)

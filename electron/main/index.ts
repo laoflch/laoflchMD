@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, Menu, nativeTheme } from 'electron'
-import { join, dirname, basename, extname } from 'path'
+import { join, dirname, basename, extname, resolve, isAbsolute } from 'path'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, renameSync, unlinkSync, rmdirSync } from 'fs'
 import { registerS3Handlers } from './s3'
 import { registerIndexSearchHandlers } from './indexSearch'
@@ -788,7 +788,104 @@ function getExportStyles(): string {
   `
 }
 
+// ---------- 命令行 / 文件管理器传入的打开目标 ----------
+// 双击 .md 或文件夹时，系统会把路径作为参数传给应用；这里解析出来交给渲染层打开。
+type OpenTarget = { path: string; kind: 'file' | 'directory'; dir: string }
+
+let pendingTarget: OpenTarget | null = null
+let rendererReady = false
+
+function resolveOpenTarget(raw: string): OpenTarget | null {
+  try {
+    const abs = isAbsolute(raw) ? raw : resolve(process.cwd(), raw)
+    const st = statSync(abs)
+    if (st.isDirectory()) return { path: abs, kind: 'directory', dir: abs }
+    if (st.isFile()) return { path: abs, kind: 'file', dir: dirname(abs) }
+  } catch {
+    // 路径不存在或没有权限，忽略
+  }
+  return null
+}
+
+// 从 argv 里挑第一个真实存在的路径；跳过 Electron 自身参数和开发态的入口目录
+function targetFromArgv(argv: string[]): OpenTarget | null {
+  // Chromium 会把开关重排到前面（且开发态还会带上入口目录 "."），
+  // 因此不按位置取，而是过滤掉开关与入口目录后再判存在性。
+  const appPath = app.getAppPath()
+  const cwd = process.cwd()
+  const candidates: string[] = []
+  for (const arg of argv.slice(1)) {
+    if (!arg || arg.startsWith('-')) continue
+    if (arg === '.' || arg === appPath || arg === cwd) continue
+    candidates.push(arg)
+  }
+  let dirTarget: OpenTarget | null = null
+  for (const candidate of candidates) {
+    const target = resolveOpenTarget(candidate)
+    if (!target) continue
+    // 优先打开文件；目录留作兜底（多个参数时打开最后一个文件）
+    if (target.kind === 'file') return target
+    dirTarget = target
+  }
+  return dirTarget
+}
+
+function deliverOpenTarget(target: OpenTarget): void {
+  if (!mainWindow || !rendererReady) {
+    // 窗口或渲染层还没就绪，先存起来，等 renderer-ready 再送
+    pendingTarget = target
+    return
+  }
+  mainWindow.webContents.send('app:open-path', target)
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function flushPendingTarget(): void {
+  if (!pendingTarget || !mainWindow) return
+  const target = pendingTarget
+  pendingTarget = null
+  mainWindow.webContents.send('app:open-path', target)
+}
+
+ipcMain.on('app:renderer-ready', (event) => {
+  if (mainWindow && event.sender !== mainWindow.webContents) return
+  rendererReady = true
+  flushPendingTarget()
+})
+
+// macOS：从 Finder 双击文件/拖到 Dock 图标时触发
+app.on('open-file', (event, filePath) => {
+  event.preventDefault()
+  const target = resolveOpenTarget(filePath)
+  if (target) deliverOpenTarget(target)
+})
+
+// 启动参数里的路径（AppImage 下 AppRun 会把参数原样透传过来）
+pendingTarget = targetFromArgv(process.argv)
+
+// 单实例：已经开着窗口时再双击 .md，把路径转交给现有窗口，而不是再开一个进程
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv) => {
+    const target = targetFromArgv(argv)
+    if (target) {
+      deliverOpenTarget(target)
+      return
+    }
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
+    }
+  })
+}
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return
   // 先显示闪屏窗口（闪屏窗口轻量，立即展示）
   createSplashWindow()
   updateSplashProgress(15, '正在启动应用...')
