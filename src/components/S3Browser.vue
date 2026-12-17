@@ -614,8 +614,37 @@ async function doSave() {
             </template>
           </div>
           <div class="s3-toolbar">
-            <button class="s3-btn" title="重新连接" @click="s3.connect">重连</button>
-            <button class="s3-btn primary" title="将当前编辑内容另存到 S3" @click="openSaveDialog">另存S3</button>
+            <button class="s3-btn icon" title="返回上一级目录" @click="s3.goUp">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 14 4 9l5-5"/>
+                <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+              </svg>
+            </button>
+            <button
+              class="s3-btn icon"
+              :class="{ spinning: s3.loading }"
+              title="刷新当前目录内容"
+              :disabled="s3.loading"
+              @click="s3.refreshListing"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <path d="M21 3v6h-6"/>
+              </svg>
+            </button>
+            <button class="s3-btn icon" title="重新连接并刷新桶列表" :disabled="s3.loading" @click="s3.connect">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+            </button>
+            <button class="s3-btn icon primary" title="将当前编辑内容另存到 S3" @click="openSaveDialog">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                <path d="M17 21v-8H7v8"/>
+                <path d="M7 3v5h8"/>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -913,6 +942,35 @@ async function doSave() {
   background: var(--accent-hover);
 }
 
+/* 纯图标按钮：正方形、内容居中，文字说明由 title 提示承担 */
+.s3-btn.icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.s3-btn.icon svg {
+  display: block;
+  pointer-events: none;
+}
+
+.s3-btn.icon.spinning svg {
+  animation: s3-spin 1s linear infinite;
+}
+
+@keyframes s3-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .s3-list {
   flex: 1;
   overflow-y: auto;
@@ -1019,7 +1077,7 @@ async function doSave() {
 }
 .s3-toolbar {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   flex-shrink: 0;
 }
 

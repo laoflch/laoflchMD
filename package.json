@@ -1,6 +1,6 @@
 {
   "name": "laoflchmd",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Cross-platform Markdown Editor built with Electron + Vue 3",
   "author": "laoflch <laoflch@example.com>",
   "main": "./out/main/index.js",
@@ -72,6 +72,13 @@
       ],
       "icon": "resources"
     },
-    "electronDist": "node_modules/electron/dist"
+    "electronDist": "node_modules/electron/dist",
+    "files": [
+      "**/*",
+      "!squashfs-root/**",
+      "!release/**",
+      "!out/**/*.map",
+      "!*.log"
+    ]
   }
 }
