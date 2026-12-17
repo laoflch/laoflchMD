@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, Menu, nativeTheme } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, Menu, nativeTheme, session } from 'electron'
 import { join, dirname, basename, extname, resolve, isAbsolute } from 'path'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, renameSync, unlinkSync, rmdirSync } from 'fs'
 import { registerS3Handlers } from './s3'
@@ -884,8 +884,33 @@ if (!gotSingleInstanceLock) {
   })
 }
 
+// 预览里的远程图片（本地 S3 文档图片、外链图床）很容易命中 Chromium 的 HTTP 缓存：
+// 图片被重新导出后，预览仍显示旧图（例如旧版导出画布是正方形，底部留白很多）。
+// 这里把图片响应改成 no-cache，让浏览器每次都带 ETag 校验：
+// 内容没变只回 304（几乎零开销），变了就能立刻拿到新图。
+function setupImageRevalidation(): void {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (details.resourceType !== 'image') {
+      callback({ responseHeaders: details.responseHeaders })
+      return
+    }
+    const headers: Record<string, string[]> = {}
+    for (const [key, value] of Object.entries(details.responseHeaders || {})) {
+      const lower = key.toLowerCase()
+      if (lower === 'cache-control' || lower === 'expires' || lower === 'pragma') continue
+      headers[key] = value
+    }
+    headers['Cache-Control'] = ['no-cache']
+    callback({ responseHeaders: headers })
+  })
+}
+
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return
+  setupImageRevalidation()
+  // 上次运行留下的旧图片缓存不会自动失效（服务端给了 max-age），启动时清一次，
+  // 之后配合上面的 no-cache 头，图片一更新预览就能拿到新版
+  void session.defaultSession.clearCache()
   // 先显示闪屏窗口（闪屏窗口轻量，立即展示）
   createSplashWindow()
   updateSplashProgress(15, '正在启动应用...')

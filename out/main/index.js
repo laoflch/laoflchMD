@@ -2298,7 +2298,8 @@ const VERSION_NOTES = [
       "新增 Raft 独立开关：关闭后不再做 Raft 状态读写，本地与 S3 列表也不再显示「全文 / 向量」标签",
       "修复预览模式下格式工具栏全部失效：粗体/斜体/删除线直接作用于选中文字，标题/引用/列表/代码块/表格/链接/图片/分隔符/任务列表都能在预览中就地插入或转换（编辑模式仍写 Markdown 语法）",
       '预览格式化插入按块级处理，结构块不再被塞进段落或粗体内部；任务列表回写保留 "- [ ]" 语法，不再被转义成普通列表',
-      '预览渲染支持 GFM 任务列表："- [ ] / - [x]" 显示为可点击的复选框，点一下即勾选，保存时按勾选状态写回 [ ] / [x]'
+      '预览渲染支持 GFM 任务列表："- [ ] / - [x]" 显示为可点击的复选框，点一下即勾选，保存时按勾选状态写回 [ ] / [x]',
+      "修复重新导出后的图片在预览里仍是旧图（底部大片留白）：图片响应改为强制 ETag 校验，并在启动时清理一次旧的 HTTP 缓存"
     ]
   },
   {
@@ -3171,8 +3172,26 @@ if (!gotSingleInstanceLock) {
     }
   });
 }
+function setupImageRevalidation() {
+  electron.session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (details.resourceType !== "image") {
+      callback({ responseHeaders: details.responseHeaders });
+      return;
+    }
+    const headers = {};
+    for (const [key, value] of Object.entries(details.responseHeaders || {})) {
+      const lower = key.toLowerCase();
+      if (lower === "cache-control" || lower === "expires" || lower === "pragma") continue;
+      headers[key] = value;
+    }
+    headers["Cache-Control"] = ["no-cache"];
+    callback({ responseHeaders: headers });
+  });
+}
 electron.app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
+  setupImageRevalidation();
+  void electron.session.defaultSession.clearCache();
   createSplashWindow();
   updateSplashProgress(15, "正在启动应用...");
   setTimeout(() => {
