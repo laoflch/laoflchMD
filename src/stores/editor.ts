@@ -765,6 +765,12 @@ function hello() {
     })
   }
 
+  // 导出用：先把预览态改动同步回 content，再给出带代码块语言修正的最新 Markdown
+  function currentMarkdown(): string {
+    if (viewMode.value === 'preview') syncEditablePreviewToContent()
+    return applyCodeLangOverrides(content.value)
+  }
+
   async function saveFile() {
     syncEditablePreviewToContent()
     // 预览区手动切换的代码块语言，在保存时写回源码围栏
@@ -825,6 +831,7 @@ function hello() {
     isMarkdownFile,
     fileName,
     ensureRendered,
+    currentMarkdown,
     setContent,
     setContentFromHtml,
     setCodeBlockLang,

@@ -1,5 +1,21 @@
 export {}
 
+interface McpPdfOptions {
+  baseName: string
+  mode: 'download' | 's3'
+  s3?: { config: S3Config; bucket: string; key: string }
+  toc?: boolean
+}
+
+interface McpPdfOutcome {
+  path?: string
+  bucket?: string
+  key?: string
+  size: number
+  elapsed?: number
+  warnings?: string[]
+}
+
 declare global {
   interface Window {
     api: {
@@ -11,6 +27,11 @@ declare global {
       setTitle: (title: string) => Promise<void>
       exportHtml: (html: string) => Promise<void>
       exportPdf: (html: string) => Promise<void>
+      exportPdfMcp: (
+        markdown: string,
+        options: McpPdfOptions
+      ) => Promise<McpPdfOutcome | null>
+      exportPdfMcpHealth: () => Promise<{ ok: boolean; detail: unknown }>
 
       // Window controls
       minimizeWindow: () => Promise<void>
@@ -46,6 +67,8 @@ declare global {
       onSaveAsFile: (callback: () => void) => () => void
       onExportHtml: (callback: () => void) => () => void
       onExportPdf: (callback: () => void) => () => void
+      onExportPdfMcp: (callback: () => void) => () => void
+      onExportPdfMcpS3: (callback: () => void) => () => void
       onToggleTheme: (callback: () => void) => () => void
       onToggleSidebar: (callback: () => void) => () => void
       onAbout: (callback: () => void) => () => void

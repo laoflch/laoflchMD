@@ -9,6 +9,9 @@ electron.contextBridge.exposeInMainWorld("api", {
   setTitle: (title) => electron.ipcRenderer.invoke("setTitle", title),
   exportHtml: (html) => electron.ipcRenderer.invoke("export:html", html),
   exportPdf: (html) => electron.ipcRenderer.invoke("export:pdf", html),
+  // pandoc（laoflchmd-mcp）导出 PDF：mode 决定落本地文件还是直接写 S3
+  exportPdfMcp: (markdown, options) => electron.ipcRenderer.invoke("export:mcpPdf", markdown, options),
+  exportPdfMcpHealth: () => electron.ipcRenderer.invoke("export:mcpPdfHealth"),
   // Window controls
   minimizeWindow: () => electron.ipcRenderer.invoke("window:minimize"),
   maximizeWindow: () => electron.ipcRenderer.invoke("window:maximize"),
@@ -59,6 +62,14 @@ electron.contextBridge.exposeInMainWorld("api", {
   onExportHtml: (callback) => {
     electron.ipcRenderer.on("menu-export-html", callback);
     return () => electron.ipcRenderer.removeListener("menu-export-html", callback);
+  },
+  onExportPdfMcp: (callback) => {
+    electron.ipcRenderer.on("menu-export-pdf-mcp", callback);
+    return () => electron.ipcRenderer.removeListener("menu-export-pdf-mcp", callback);
+  },
+  onExportPdfMcpS3: (callback) => {
+    electron.ipcRenderer.on("menu-export-pdf-mcp-s3", callback);
+    return () => electron.ipcRenderer.removeListener("menu-export-pdf-mcp-s3", callback);
   },
   onExportPdf: (callback) => {
     electron.ipcRenderer.on("menu-export-pdf", callback);

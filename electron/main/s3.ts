@@ -18,6 +18,10 @@ function getS3Module(): any {
   return s3Module
 }
 
+export function createS3Client(config: S3Config) {
+  return createClient(config)
+}
+
 function createClient(config: S3Config) {
   const { S3Client } = getS3Module()
   let endpoint = config.endpoint || undefined

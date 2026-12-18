@@ -10,6 +10,9 @@ function getS3Module() {
   }
   return s3Module;
 }
+function createS3Client(config) {
+  return createClient(config);
+}
 function createClient(config) {
   const { S3Client } = getS3Module();
   let endpoint = config.endpoint || void 0;
@@ -2283,7 +2286,157 @@ function registerVectorIndexHandlers() {
     }
   );
 }
+const MCP_ENDPOINT = "http://127.0.0.1:8124/mcp";
+function asciiKey(ext) {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `laoflchmd-export-${Date.now().toString(36)}-${rand}.${ext}`;
+}
+function rewriteLocalHosts(md) {
+  return md.replace(
+    /(https?:\/\/)(127\.0\.0\.1|localhost)(:\d+)/g,
+    (_match, scheme, _host, port) => `${scheme}host.docker.internal${port}`
+  );
+}
+function findUnreachableImages(md) {
+  const found = [];
+  const re = /!\[[^\]]*\]\(([^)\s]+)/g;
+  let m;
+  while (m = re.exec(md)) {
+    const src = m[1];
+    if (/^(https?:|data:|s3:)/i.test(src)) continue;
+    found.push(src);
+  }
+  return found.slice(0, 5);
+}
+async function callMcpTool(name, args, timeoutMs = 3e5) {
+  let res;
+  try {
+    res = await fetch(MCP_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream"
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args }
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+  } catch (e) {
+    if (e?.name === "TimeoutError") {
+      throw new Error(`调用 laoflchmd-mcp 超时（>${Math.round(timeoutMs / 1e3)}s），请稍后重试`);
+    }
+    throw new Error(
+      `连不上 laoflchmd-mcp（127.0.0.1:8124）：${e?.message || e}
+请确认 laoflchmd-mcp 容器已启动`
+    );
+  }
+  if (!res.ok) throw new Error(`laoflchmd-mcp 返回 HTTP ${res.status}`);
+  const raw = await res.text();
+  const dataLines = raw.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("data:"));
+  const payload = dataLines.length ? dataLines[dataLines.length - 1].slice(5).trim() : raw;
+  let data;
+  try {
+    data = JSON.parse(payload);
+  } catch {
+    throw new Error(`无法解析 laoflchmd-mcp 响应：${payload.slice(0, 200)}`);
+  }
+  if (data.error) throw new Error(data.error.message || "laoflchmd-mcp 调用失败");
+  const text = data.result?.content?.[0]?.text ?? "";
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { success: false, message: text || "laoflchmd-mcp 没有返回内容" };
+  }
+}
+async function convertMarkdownToPdf(markdown, baseName, toc = false) {
+  const key = asciiKey("pdf");
+  const result = await callMcpTool("md2pdf", {
+    // 中文 key 会让 MCP 的签名器报 SignatureDoesNotMatch，这里始终用 ASCII 临时 key
+    file_content: Buffer.from(rewriteLocalHosts(markdown), "utf-8").toString("base64"),
+    file_name: "document.md",
+    key,
+    bucket: "tmp",
+    title: baseName,
+    toc
+  }, 3e5);
+  if (!result?.success) {
+    throw new Error(result?.message || result?.error || "PDF 转换失败");
+  }
+  const url = result.url;
+  if (!url) throw new Error("转换成功但没有返回 PDF 地址");
+  const pdfRes = await fetch(url);
+  if (!pdfRes.ok) throw new Error(`下载转换结果失败：HTTP ${pdfRes.status}`);
+  const buffer = Buffer.from(await pdfRes.arrayBuffer());
+  return { buffer, key: result.key || key, elapsed: result.elapsed_seconds };
+}
+function registerPdfExportHandlers() {
+  electron.ipcMain.handle(
+    "export:mcpPdf",
+    async (event, markdown, options) => {
+      const baseName = (options?.baseName || "document").replace(/[\\/:*?"<>|]/g, "_");
+      const warnings = findUnreachableImages(markdown);
+      const { buffer, elapsed } = await convertMarkdownToPdf(markdown, baseName, options?.toc);
+      if (options.mode === "s3") {
+        if (!options.s3) throw new Error("缺少 S3 保存参数");
+        const client = createS3Client(options.s3.config);
+        const { PutObjectCommand } = require("@aws-sdk/client-s3");
+        await client.send(
+          new PutObjectCommand({
+            Bucket: options.s3.bucket,
+            Key: options.s3.key,
+            Body: buffer,
+            ContentType: "application/pdf"
+          })
+        );
+        return {
+          bucket: options.s3.bucket,
+          key: options.s3.key,
+          size: buffer.length,
+          elapsed,
+          warnings
+        };
+      }
+      const win = electron.BrowserWindow.fromWebContents(event.sender) || void 0;
+      const result = win ? await electron.dialog.showSaveDialog(win, {
+        defaultPath: `${baseName}.pdf`,
+        filters: [{ name: "PDF", extensions: ["pdf"] }]
+      }) : await electron.dialog.showSaveDialog({
+        defaultPath: `${baseName}.pdf`,
+        filters: [{ name: "PDF", extensions: ["pdf"] }]
+      });
+      if (result.canceled || !result.filePath) return null;
+      fs.writeFileSync(result.filePath, buffer);
+      return { path: result.filePath, size: buffer.length, elapsed, warnings };
+    }
+  );
+  electron.ipcMain.handle("export:mcpPdfHealth", async () => {
+    try {
+      const result = await callMcpTool("pandoc_health", {}, 8e3);
+      return { ok: Boolean(result?.success ?? true), detail: result };
+    } catch (e) {
+      return { ok: false, detail: e?.message || String(e) };
+    }
+  });
+}
 const VERSION_NOTES = [
+  {
+    version: "1.0.16",
+    date: "2026-12-18",
+    title: "导出 PDF（pandoc）与保存到 S3",
+    changes: [
+      "新增「导出 PDF」：调用本机 laoflchmd-mcp（pandoc + xelatex）把当前 Markdown 排成正式 PDF，中文用 Noto CJK，表格与代码块按 LaTeX 版式输出",
+      "工具栏新增「导出 PDF」按钮，右侧箭头展开两种去处：导出到本地…、导出 PDF 并保存到 S3",
+      "保存到 S3 时用应用自己的 S3 配置直传，目标默认取当前桶与当前前缀，文件名沿用文档名（中文名可正常保存）；文档本身来自 S3 时写回同一桶同一位置",
+      "转换过程给出进度提示，完成后提示落点路径或 s3://bucket/key，失败时直接显示 laoflchmd-mcp 的报错原因",
+      "md 内的 127.0.0.1 / localhost 图片地址会自动改写为容器可达的 host.docker.internal，图片能正常嵌进 PDF",
+      "存在相对路径图片（容器读不到）时照常导出，并在提示里说明有哪几张图缺失",
+      "文件菜单新增「导出 PDF（pandoc）…」与「导出 PDF 并保存到 S3（pandoc）…」，原打印方案保留为「导出 PDF（浏览器打印）」"
+    ]
+  },
   {
     version: "1.0.15",
     date: "2026-12-17",
@@ -2648,7 +2801,16 @@ function createWindow() {
           click: () => mainWindow?.webContents.send("menu-export-html")
         },
         {
-          label: "导出 PDF",
+          label: "导出 PDF（pandoc）…",
+          accelerator: "CmdOrCtrl+Alt+P",
+          click: () => mainWindow?.webContents.send("menu-export-pdf-mcp")
+        },
+        {
+          label: "导出 PDF 并保存到 S3（pandoc）…",
+          click: () => mainWindow?.webContents.send("menu-export-pdf-mcp-s3")
+        },
+        {
+          label: "导出 PDF（浏览器打印）",
           click: () => mainWindow?.webContents.send("menu-export-pdf")
         },
         { type: "separator" },
@@ -3200,6 +3362,7 @@ electron.app.whenReady().then(() => {
     registerS3Handlers();
     registerIndexSearchHandlers();
     registerVectorIndexHandlers();
+    registerPdfExportHandlers();
     updateSplashProgress(50, "初始化服务...");
   }, 50);
   electron.app.on("activate", () => {

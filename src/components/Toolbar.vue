@@ -1,12 +1,53 @@
 <script setup lang="ts">
+import { ref, onBeforeUnmount, onMounted } from 'vue'
 import { useEditorStore, type ViewMode } from '../stores/editor'
 import { type EditorFormatKind } from '../composables/useEditorDom'
 import { useFindReplace } from '../composables/useFindReplace'
 import { useSettingsStore } from '../stores/settings'
+import { usePdfExport } from '../composables/usePdfExport'
 
 const store = useEditorStore()
 const findReplace = useFindReplace()
 const settings = useSettingsStore()
+const pdfExport = usePdfExport()
+
+// 导出下拉：主按钮直接导到本地，箭头展开「本地 / S3」两种去处
+const exportMenuOpen = ref(false)
+const exportMenuRef = ref<HTMLElement | null>(null)
+const exportDropdownRef = ref<HTMLElement | null>(null)
+// 工具栏是 overflow 滚动容器，会裁掉绝对定位的下拉，所以用 Teleport + fixed 定位
+const exportMenuPos = ref({ top: 0, left: 0 })
+
+function toggleExportMenu() {
+  if (exportMenuOpen.value) {
+    exportMenuOpen.value = false
+    return
+  }
+  const el = exportMenuRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const width = 268
+  exportMenuPos.value = {
+    top: rect.bottom + 6,
+    left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 12))
+  }
+  exportMenuOpen.value = true
+}
+
+function runExport(mode: 'download' | 's3') {
+  exportMenuOpen.value = false
+  void pdfExport.exportPdf(mode)
+}
+
+function onDocClick(e: MouseEvent) {
+  if (!exportMenuOpen.value) return
+  const target = e.target as Node
+  if (exportMenuRef.value?.contains(target) || exportDropdownRef.value?.contains(target)) return
+  exportMenuOpen.value = false
+}
+
+onMounted(() => document.addEventListener('click', onDocClick))
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 defineProps<{
   showSidebar: boolean
@@ -119,6 +160,50 @@ function toggleFind() {
         </span>
         <span class="tool-label">另存为</span>
       </button>
+
+      <div ref="exportMenuRef" class="export-group">
+        <button
+          class="tool-btn export-main"
+          :disabled="pdfExport.busy.value"
+          :title="pdfExport.busy.value ? '正在转换 PDF…' : '导出 PDF（pandoc）'"
+          @click="runExport('download')"
+        >
+          <span class="tool-icon">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5">
+              <path d="M4 1.5h5l3 3V13a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 13V3a1.5 1.5 0 0 1 1.5-1.5Z"/>
+              <path d="M9 1.5V5h3"/>
+              <path d="M5.5 8.5h2.2a1.1 1.1 0 0 1 0 2.2H5.5V8.5Zm0 0v4.2"/>
+              <path d="M10 8.5h1v4"/>
+            </svg>
+          </span>
+          <span class="tool-label">导出 PDF</span>
+        </button>
+        <button
+          class="tool-btn export-caret"
+          :disabled="pdfExport.busy.value"
+          title="选择导出方式"
+          @click.stop="toggleExportMenu"
+        >
+          <span class="tool-icon">▾</span>
+        </button>
+        <Teleport to="body">
+        <div
+          v-if="exportMenuOpen"
+          ref="exportDropdownRef"
+          class="export-dropdown"
+          :style="{ top: exportMenuPos.top + 'px', left: exportMenuPos.left + 'px' }"
+        >
+          <button class="export-item" @click="runExport('download')">
+            <span class="export-item-title">导出 PDF 到本地…</span>
+            <span class="export-item-hint">pandoc / xelatex 排版，中文用 Noto CJK</span>
+          </button>
+          <button class="export-item" @click="runExport('s3')">
+            <span class="export-item-title">导出 PDF 并保存到 S3</span>
+            <span class="export-item-hint">目标：{{ pdfExport.s3TargetLabel.value }}</span>
+          </button>
+        </div>
+        </Teleport>
+      </div>
     </div>
 
     <div class="toolbar-divider"></div>
@@ -302,5 +387,69 @@ function toggleFind() {
 .search-arrow {
   display: inline-flex;
   transition: transform 0.2s ease;
+}
+
+/* 导出 PDF：主按钮 + 下拉箭头，展开后选「本地 / S3」 */
+.export-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.export-caret {
+  padding: 4px 2px;
+  min-width: 16px;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.export-caret .tool-icon {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.tool-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
+.export-dropdown {
+  position: fixed;
+  z-index: 3000;
+  width: 268px;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.export-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.export-item:hover {
+  background: var(--bg-tertiary);
+}
+
+.export-item-title {
+  font-size: 12px;
+}
+
+.export-item-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+  word-break: break-all;
 }
 </style>

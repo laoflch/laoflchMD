@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSy
 import { registerS3Handlers } from './s3'
 import { registerIndexSearchHandlers } from './indexSearch'
 import { registerVectorIndexHandlers } from './indexVector'
+import { registerPdfExportHandlers } from './pdfExport'
 import { VERSION_NOTES, type VersionNote } from './versionInfo'
 
 let mainWindow: BrowserWindow | null = null
@@ -248,7 +249,16 @@ function createWindow(): void {
           click: () => mainWindow?.webContents.send('menu-export-html')
         },
         {
-          label: '导出 PDF',
+          label: '导出 PDF（pandoc）…',
+          accelerator: 'CmdOrCtrl+Alt+P',
+          click: () => mainWindow?.webContents.send('menu-export-pdf-mcp')
+        },
+        {
+          label: '导出 PDF 并保存到 S3（pandoc）…',
+          click: () => mainWindow?.webContents.send('menu-export-pdf-mcp-s3')
+        },
+        {
+          label: '导出 PDF（浏览器打印）',
           click: () => mainWindow?.webContents.send('menu-export-pdf')
         },
         { type: 'separator' },
@@ -922,6 +932,7 @@ app.whenReady().then(() => {
     registerS3Handlers()
     registerIndexSearchHandlers()
     registerVectorIndexHandlers()
+    registerPdfExportHandlers()
     updateSplashProgress(50, '初始化服务...')
   }, 50)
 

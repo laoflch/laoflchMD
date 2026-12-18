@@ -3,6 +3,18 @@ import { contextBridge, ipcRenderer } from 'electron'
 /** Raft KV 连接参数（索引状态唯一真源） */
 type RaftCfg = { protocol: 'grpc' | 'rest'; host: string; port: string; group: string }
 
+/** pandoc 导出 PDF 的参数（与主进程 export:mcpPdf 对应） */
+type McpPdfOptions = {
+  baseName: string
+  mode: 'download' | 's3'
+  s3?: {
+    config: { endpoint?: string; region?: string; accessKeyId: string; secretAccessKey: string }
+    bucket: string
+    key: string
+  }
+  toc?: boolean
+}
+
 contextBridge.exposeInMainWorld('api', {
   // File operations
   openFile: () => ipcRenderer.invoke('dialog:openFile'),
@@ -14,6 +26,10 @@ contextBridge.exposeInMainWorld('api', {
   setTitle: (title: string) => ipcRenderer.invoke('setTitle', title),
   exportHtml: (html: string) => ipcRenderer.invoke('export:html', html),
   exportPdf: (html: string) => ipcRenderer.invoke('export:pdf', html),
+  // pandoc（laoflchmd-mcp）导出 PDF：mode 决定落本地文件还是直接写 S3
+  exportPdfMcp: (markdown: string, options: McpPdfOptions) =>
+    ipcRenderer.invoke('export:mcpPdf', markdown, options),
+  exportPdfMcpHealth: () => ipcRenderer.invoke('export:mcpPdfHealth'),
 
   // Window controls
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
@@ -71,6 +87,14 @@ contextBridge.exposeInMainWorld('api', {
   onExportHtml: (callback: () => void) => {
     ipcRenderer.on('menu-export-html', callback)
     return () => ipcRenderer.removeListener('menu-export-html', callback)
+  },
+  onExportPdfMcp: (callback: () => void) => {
+    ipcRenderer.on('menu-export-pdf-mcp', callback)
+    return () => ipcRenderer.removeListener('menu-export-pdf-mcp', callback)
+  },
+  onExportPdfMcpS3: (callback: () => void) => {
+    ipcRenderer.on('menu-export-pdf-mcp-s3', callback)
+    return () => ipcRenderer.removeListener('menu-export-pdf-mcp-s3', callback)
   },
   onExportPdf: (callback: () => void) => {
     ipcRenderer.on('menu-export-pdf', callback)

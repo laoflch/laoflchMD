@@ -10,6 +10,20 @@ export interface VersionNote {
 
 export const VERSION_NOTES: VersionNote[] = [
   {
+    version: '1.0.16',
+    date: '2026-12-18',
+    title: '导出 PDF（pandoc）与保存到 S3',
+    changes: [
+      '新增「导出 PDF」：调用本机 laoflchmd-mcp（pandoc + xelatex）把当前 Markdown 排成正式 PDF，中文用 Noto CJK，表格与代码块按 LaTeX 版式输出',
+      '工具栏新增「导出 PDF」按钮，右侧箭头展开两种去处：导出到本地…、导出 PDF 并保存到 S3',
+      '保存到 S3 时用应用自己的 S3 配置直传，目标默认取当前桶与当前前缀，文件名沿用文档名（中文名可正常保存）；文档本身来自 S3 时写回同一桶同一位置',
+      '转换过程给出进度提示，完成后提示落点路径或 s3://bucket/key，失败时直接显示 laoflchmd-mcp 的报错原因',
+      'md 内的 127.0.0.1 / localhost 图片地址会自动改写为容器可达的 host.docker.internal，图片能正常嵌进 PDF',
+      '存在相对路径图片（容器读不到）时照常导出，并在提示里说明有哪几张图缺失',
+      '文件菜单新增「导出 PDF（pandoc）…」与「导出 PDF 并保存到 S3（pandoc）…」，原打印方案保留为「导出 PDF（浏览器打印）」'
+    ]
+  },
+  {
     version: '1.0.15',
     date: '2026-12-17',
     title: '设置分组、双击打开与预览格式化',

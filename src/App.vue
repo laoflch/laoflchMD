@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, watch, ref } from 'vue'
 import { useEditorStore } from './stores/editor'
 import { useToastStore } from './stores/toast'
+import { usePdfExport } from './composables/usePdfExport'
 import { useSettingsStore } from './stores/settings'
 import { useFindReplace } from './composables/useFindReplace'
 import { useDragDivider } from './composables/useDragDivider'
@@ -17,6 +18,7 @@ const store = useEditorStore()
 const findReplace = useFindReplace()
 const settings = useSettingsStore()
 const toastStore = useToastStore()
+const pdfExport = usePdfExport()
 const showSidebar = ref(false)
 const sidebarTab = ref<SidebarTab>('files')
 const searchOpen = ref(false)
@@ -117,6 +119,15 @@ onMounted(async () => {
       const html = await store.ensureRendered()
       window.api.exportPdf(html)
     })
+    cleanupFns.push(cleanup)
+  }
+  // pandoc（laoflchmd-mcp）导出：本地文件 / 直接写 S3
+  if (window.api.onExportPdfMcp) {
+    const cleanup = window.api.onExportPdfMcp(() => void pdfExport.exportPdf('download'))
+    cleanupFns.push(cleanup)
+  }
+  if (window.api.onExportPdfMcpS3) {
+    const cleanup = window.api.onExportPdfMcpS3(() => void pdfExport.exportPdf('s3'))
     cleanupFns.push(cleanup)
   }
   if (window.api.onToggleTheme) {
