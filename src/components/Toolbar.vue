@@ -203,9 +203,19 @@ function toggleFind() {
             <span class="export-item-title">导出 PDF 到本地…</span>
             <span class="export-item-hint">pandoc / xelatex 排版，中文用 Noto CJK</span>
           </button>
-          <button class="export-item" @click="runExport('s3')">
+          <button
+            class="export-item"
+            :class="{ warn: !pdfExport.s3Ready.value }"
+            @click="runExport('s3')"
+          >
             <span class="export-item-title">导出 PDF 并保存到 S3</span>
-            <span class="export-item-hint">目标：{{ pdfExport.s3TargetLabel.value }}</span>
+            <span class="export-item-hint">
+              {{
+                pdfExport.s3Ready.value
+                  ? `目标：${pdfExport.s3TargetLabel.value}`
+                  : '需先登录 S3：左侧「S3」标签页连接成功后可用'
+              }}
+            </span>
           </button>
         </div>
         </Teleport>
@@ -451,6 +461,14 @@ function toggleFind() {
 
 .export-item-title {
   font-size: 12px;
+}
+
+.export-item.warn .export-item-title {
+  color: var(--text-secondary);
+}
+
+.export-item.warn .export-item-hint {
+  color: #d29922;
 }
 
 .export-item-hint {

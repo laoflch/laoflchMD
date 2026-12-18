@@ -37,6 +37,8 @@ const draftRaftRestPort = ref('')
 const draftRaftGroup = ref('')
 const draftMcpEnabled = ref(true)
 const draftMcpEndpoint = ref('')
+const draftMcpS3Bucket = ref('')
+const draftMcpS3Prefix = ref('')
 // 扩展「测试连接」状态
 const mcpTest = ref<{ state: 'idle' | 'testing' | 'ok' | 'err'; text: string }>({
   state: 'idle',
@@ -99,6 +101,8 @@ watch(
       draftRaftGroup.value = settings.raftGroup
       draftMcpEnabled.value = settings.mcpEnabled
       draftMcpEndpoint.value = settings.mcpEndpoint
+      draftMcpS3Bucket.value = settings.mcpS3Bucket
+      draftMcpS3Prefix.value = settings.mcpS3Prefix
       mcpTest.value = { state: 'idle', text: '' }
       errorMsg.value = ''
     }
@@ -207,6 +211,8 @@ function save() {
   settings.raftGroup = draftRaftGroup.value.trim()
   settings.mcpEnabled = draftMcpEnabled.value
   settings.mcpEndpoint = draftMcpEndpoint.value.trim()
+  settings.mcpS3Bucket = draftMcpS3Bucket.value.trim()
+  settings.mcpS3Prefix = draftMcpS3Prefix.value.trim()
   emit('close')
 }
 
@@ -521,7 +527,7 @@ function cancel() {
 
 
         <!-- 扩展：laoflchmd-mcp -->
-        <div v-show="activeTab === 'extension'" class="settings-pane">
+        <div v-show="activeTab === 'extension'" class="settings-pane ext-pane">
           <div class="settings-section-head">
             <div class="settings-section-title">laoflchmd-mcp（pandoc 文档转换）</div>
             <div class="section-switch">
@@ -566,6 +572,33 @@ function cancel() {
                 {{ mcpTest.text }}
               </span>
             </div>
+          </div>
+
+          <div class="settings-divider"></div>
+
+          <div class="settings-section-title">导出 PDF 到 S3 的默认落点</div>
+          <p class="field-hint">
+            留空表示跟随左侧 S3 面板：用当前选中的桶与当前目录；文档本身是从 S3 打开的则一律写回同一桶同一目录
+          </p>
+
+          <div class="settings-field inline-field">
+            <div class="field-label">桶</div>
+            <input
+              v-model="draftMcpS3Bucket"
+              class="settings-input mcp-endpoint"
+              type="text"
+              placeholder="例如 tmp（留空跟随 S3 面板）"
+            />
+          </div>
+
+          <div class="settings-field inline-field">
+            <div class="field-label">目录前缀</div>
+            <input
+              v-model="draftMcpS3Prefix"
+              class="settings-input mcp-endpoint"
+              type="text"
+              placeholder="例如 pdf/（留空跟随当前目录）"
+            />
           </div>
 
           <div class="settings-divider"></div>
@@ -985,6 +1018,40 @@ function cancel() {
   min-width: 0;
   font-family: var(--font-mono, monospace);
   font-size: 12px;
+}
+
+/* 扩展 tab：输入框统一长度并靠右，标签与输入框之间留出较大间距 */
+.ext-pane .inline-field {
+  gap: 48px;
+}
+
+.ext-pane .inline-field .mcp-endpoint {
+  flex: none;
+  width: 320px;
+  max-width: 100%;
+}
+
+/* 连通性一行的按钮也与输入框右边对齐，结果文案放在按钮左侧 */
+.ext-pane .inline-field .mcp-test-row {
+  flex: none;
+  width: 320px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.ext-pane .mcp-test-row .settings-btn.compact {
+  order: 2;
+  flex: none;
+}
+
+.ext-pane .mcp-test-row .mcp-test-result {
+  order: 1;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .mcp-test-row {

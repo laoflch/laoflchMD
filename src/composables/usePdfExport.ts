@@ -23,22 +23,43 @@ export function usePdfExport() {
     return name || 'document'
   }
 
-  /** 目标 S3 位置：优先跟随文档来源，其次用 S3 面板当前桶与前缀 */
-  function resolveS3Target(): { bucket: string; key: string } | null {
+  /**
+   * 目标 S3 位置，优先级：
+   * 1. 文档本身来自 S3 → 同一桶同一目录
+   * 2. 设置 → 扩展里填了默认桶 → 该桶 + 默认前缀
+   * 3. S3 面板当前桶 + 当前目录
+   */
+  function resolveS3Target(): { bucket: string; key: string; from: string } | null {
     const src = store.s3Source
     if (src?.bucket && src?.key) {
-      return { bucket: src.bucket, key: src.key.replace(/\.[^./\\]+$/, '') + '.pdf' }
+      return {
+        bucket: src.bucket,
+        key: src.key.replace(/\.[^./\\]+$/, '') + '.pdf',
+        from: '文档来源'
+      }
+    }
+
+    const prefix = settings.mcpS3Prefix.trim()
+      ? settings.mcpS3Prefix.trim().replace(/\/*$/, '/')
+      : s3.currentFolderKey()
+    const configuredBucket = settings.mcpS3Bucket.trim()
+    if (configuredBucket) {
+      return { bucket: configuredBucket, key: `${prefix}${baseName()}.pdf`, from: '设置默认桶' }
     }
     if (!s3.currentBucket) return null
-    return { bucket: s3.currentBucket, key: `${s3.currentFolderKey()}${baseName()}.pdf` }
+    return { bucket: s3.currentBucket, key: `${prefix}${baseName()}.pdf`, from: 'S3 面板当前桶' }
   }
 
   const s3TargetLabel = computed(() => {
     const target = resolveS3Target()
-    return target ? `${target.bucket}/${target.key}` : '未选择 S3 桶'
+    return target
+      ? `${target.bucket}/${target.key}（${target.from}）`
+      : '未设置目标桶：请在 S3 面板选桶，或在「设置 → 扩展」填默认桶'
   })
 
   const enabled = computed(() => settings.mcpEnabled)
+  // 导出到 S3 的前提：S3 面板已登录（connected），否则上传会拿不到可用配置
+  const s3Ready = computed(() => s3.connected)
 
   async function exportPdf(mode: 'download' | 's3'): Promise<void> {
     if (!settings.mcpEnabled) {
@@ -50,6 +71,11 @@ export function usePdfExport() {
       return
     }
     if (busy.value) return
+
+    if (mode === 's3' && !s3.connected) {
+      toast.pushToast('err', '请先登录 S3：打开左侧「S3」标签页连接成功后，再导出到 S3')
+      return
+    }
 
     const target = mode === 's3' ? resolveS3Target() : null
     if (mode === 's3' && !target) {
@@ -94,5 +120,5 @@ export function usePdfExport() {
     }
   }
 
-  return { busy, enabled, exportPdf, s3TargetLabel }
+  return { busy, enabled, s3Ready, exportPdf, s3TargetLabel }
 }

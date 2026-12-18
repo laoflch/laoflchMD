@@ -19,6 +19,11 @@ const findReplace = useFindReplace()
 const settings = useSettingsStore()
 const toastStore = useToastStore()
 const pdfExport = usePdfExport()
+
+// 主题 class 同时挂到 <html>：Teleport 到 body 的浮层（如导出下拉）才能拿到深色变量
+function syncThemeClass(dark: boolean) {
+  document.documentElement.classList.toggle('dark-theme', dark)
+}
 const showSidebar = ref(false)
 const sidebarTab = ref<SidebarTab>('files')
 const searchOpen = ref(false)
@@ -55,6 +60,13 @@ watch(
   (enabled) => {
     if (!enabled) searchOpen.value = false
   }
+)
+
+// 主题切换时把 dark-theme 同步到 <html>：Teleport 到 body 的浮层（如导出下拉）才能拿到深色变量
+watch(
+  () => store.isDarkTheme,
+  (dark) => document.documentElement.classList.toggle('dark-theme', Boolean(dark)),
+  { immediate: true }
 )
 
 // Listen for menu events from Electron main process

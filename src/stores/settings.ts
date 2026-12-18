@@ -45,6 +45,8 @@ interface PersistedSettings {
   raftGroup: string
   mcpEnabled: boolean
   mcpEndpoint: string
+  mcpS3Bucket: string
+  mcpS3Prefix: string
 }
 
 /**
@@ -86,6 +88,9 @@ export const useSettingsStore = defineStore('settings', () => {
   // 扩展：laoflchmd-mcp 开关与端点（导出 PDF 依赖它做 pandoc 转换）
   const mcpEnabled = ref(true)
   const mcpEndpoint = ref(DEFAULT_MCP_ENDPOINT)
+  // PDF 导出到 S3 的默认落点：为空表示跟随 S3 面板当前桶 / 当前目录
+  const mcpS3Bucket = ref('')
+  const mcpS3Prefix = ref('')
 
   // 初始化：从 localStorage 读取
   if (typeof localStorage !== 'undefined') {
@@ -123,6 +128,8 @@ export const useSettingsStore = defineStore('settings', () => {
         if (saved.raftGroup) raftGroup.value = saved.raftGroup
         if (typeof saved.mcpEnabled === 'boolean') mcpEnabled.value = saved.mcpEnabled
         if (saved.mcpEndpoint) mcpEndpoint.value = saved.mcpEndpoint
+        if (typeof saved.mcpS3Bucket === 'string') mcpS3Bucket.value = saved.mcpS3Bucket
+        if (typeof saved.mcpS3Prefix === 'string') mcpS3Prefix.value = saved.mcpS3Prefix
       }
     } catch {
       // 忽略损坏的设置数据，使用默认值
@@ -155,7 +162,9 @@ export const useSettingsStore = defineStore('settings', () => {
       raftRestPort,
       raftGroup,
       mcpEnabled,
-      mcpEndpoint
+      mcpEndpoint,
+      mcpS3Bucket,
+      mcpS3Prefix
     ],
     () => {
       const data: PersistedSettings = {
@@ -182,7 +191,9 @@ export const useSettingsStore = defineStore('settings', () => {
         raftRestPort: raftRestPort.value,
         raftGroup: raftGroup.value,
         mcpEnabled: mcpEnabled.value,
-        mcpEndpoint: mcpEndpoint.value
+        mcpEndpoint: mcpEndpoint.value,
+        mcpS3Bucket: mcpS3Bucket.value,
+        mcpS3Prefix: mcpS3Prefix.value
       }
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(data))
     }
@@ -212,6 +223,8 @@ export const useSettingsStore = defineStore('settings', () => {
     raftRestPort,
     raftGroup,
     mcpEnabled,
-    mcpEndpoint
+    mcpEndpoint,
+    mcpS3Bucket,
+    mcpS3Prefix
   }
 })
