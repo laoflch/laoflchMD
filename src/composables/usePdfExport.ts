@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { useEditorStore } from '../stores/editor'
 import { useS3Store } from '../stores/s3'
+import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
 
 /**
@@ -13,6 +14,7 @@ import { useToastStore } from '../stores/toast'
 export function usePdfExport() {
   const store = useEditorStore()
   const s3 = useS3Store()
+  const settings = useSettingsStore()
   const toast = useToastStore()
   const busy = ref(false)
 
@@ -36,7 +38,13 @@ export function usePdfExport() {
     return target ? `${target.bucket}/${target.key}` : '未选择 S3 桶'
   })
 
+  const enabled = computed(() => settings.mcpEnabled)
+
   async function exportPdf(mode: 'download' | 's3'): Promise<void> {
+    if (!settings.mcpEnabled) {
+      toast.pushToast('err', 'laoflchmd-mcp 扩展已关闭，请在「设置 → 扩展」中启用')
+      return
+    }
     if (!store.isMarkdownFile) {
       toast.pushToast('err', '只有 Markdown 文档支持导出 PDF')
       return
@@ -59,6 +67,7 @@ export function usePdfExport() {
       const markdown = store.currentMarkdown()
       const result = await window.api.exportPdfMcp(markdown, {
         baseName: baseName(),
+        endpoint: settings.mcpEndpoint,
         mode,
         ...(target ? { s3: { config: s3.plainConfig(), bucket: target.bucket, key: target.key } } : {})
       })
@@ -85,5 +94,5 @@ export function usePdfExport() {
     }
   }
 
-  return { busy, exportPdf, s3TargetLabel }
+  return { busy, enabled, exportPdf, s3TargetLabel }
 }

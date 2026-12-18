@@ -17,6 +17,8 @@ export const DEFAULT_RAFT_HOST = '127.0.0.1'
 export const DEFAULT_RAFT_GRPC_PORT = '29999'
 export const DEFAULT_RAFT_REST_PORT = '18080'
 export const DEFAULT_RAFT_GROUP = 'group-laoflchMD-etc'
+// laoflchmd-mcp（pandoc 导出 PDF / docx / html）的 MCP 端点
+export const DEFAULT_MCP_ENDPOINT = 'http://127.0.0.1:8124/mcp'
 
 interface PersistedSettings {
   useCodeMirror: boolean
@@ -41,6 +43,8 @@ interface PersistedSettings {
   raftGrpcPort: string
   raftRestPort: string
   raftGroup: string
+  mcpEnabled: boolean
+  mcpEndpoint: string
 }
 
 /**
@@ -79,6 +83,9 @@ export const useSettingsStore = defineStore('settings', () => {
   const raftGrpcPort = ref(DEFAULT_RAFT_GRPC_PORT)
   const raftRestPort = ref(DEFAULT_RAFT_REST_PORT)
   const raftGroup = ref(DEFAULT_RAFT_GROUP)
+  // 扩展：laoflchmd-mcp 开关与端点（导出 PDF 依赖它做 pandoc 转换）
+  const mcpEnabled = ref(true)
+  const mcpEndpoint = ref(DEFAULT_MCP_ENDPOINT)
 
   // 初始化：从 localStorage 读取
   if (typeof localStorage !== 'undefined') {
@@ -114,6 +121,8 @@ export const useSettingsStore = defineStore('settings', () => {
         if (saved.raftGrpcPort) raftGrpcPort.value = saved.raftGrpcPort
         if (saved.raftRestPort) raftRestPort.value = saved.raftRestPort
         if (saved.raftGroup) raftGroup.value = saved.raftGroup
+        if (typeof saved.mcpEnabled === 'boolean') mcpEnabled.value = saved.mcpEnabled
+        if (saved.mcpEndpoint) mcpEndpoint.value = saved.mcpEndpoint
       }
     } catch {
       // 忽略损坏的设置数据，使用默认值
@@ -144,7 +153,9 @@ export const useSettingsStore = defineStore('settings', () => {
       raftProtocol,
       raftGrpcPort,
       raftRestPort,
-      raftGroup
+      raftGroup,
+      mcpEnabled,
+      mcpEndpoint
     ],
     () => {
       const data: PersistedSettings = {
@@ -169,7 +180,9 @@ export const useSettingsStore = defineStore('settings', () => {
         raftProtocol: raftProtocol.value,
         raftGrpcPort: raftGrpcPort.value,
         raftRestPort: raftRestPort.value,
-        raftGroup: raftGroup.value
+        raftGroup: raftGroup.value,
+        mcpEnabled: mcpEnabled.value,
+        mcpEndpoint: mcpEndpoint.value
       }
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(data))
     }
@@ -197,6 +210,8 @@ export const useSettingsStore = defineStore('settings', () => {
     raftProtocol,
     raftGrpcPort,
     raftRestPort,
-    raftGroup
+    raftGroup,
+    mcpEnabled,
+    mcpEndpoint
   }
 })

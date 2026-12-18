@@ -11,7 +11,7 @@ electron.contextBridge.exposeInMainWorld("api", {
   exportPdf: (html) => electron.ipcRenderer.invoke("export:pdf", html),
   // pandoc（laoflchmd-mcp）导出 PDF：mode 决定落本地文件还是直接写 S3
   exportPdfMcp: (markdown, options) => electron.ipcRenderer.invoke("export:mcpPdf", markdown, options),
-  exportPdfMcpHealth: () => electron.ipcRenderer.invoke("export:mcpPdfHealth"),
+  exportPdfMcpHealth: (endpoint) => electron.ipcRenderer.invoke("export:mcpPdfHealth", endpoint),
   // Window controls
   minimizeWindow: () => electron.ipcRenderer.invoke("window:minimize"),
   maximizeWindow: () => electron.ipcRenderer.invoke("window:maximize"),

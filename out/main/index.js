@@ -2286,7 +2286,16 @@ function registerVectorIndexHandlers() {
     }
   );
 }
-const MCP_ENDPOINT = "http://127.0.0.1:8124/mcp";
+const DEFAULT_MCP_ENDPOINT = "http://127.0.0.1:8124/mcp";
+function normalizeEndpoint(endpoint) {
+  const raw = (endpoint || "").trim() || DEFAULT_MCP_ENDPOINT;
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+  const trimmed = withScheme.replace(/\/+$/, "");
+  return /\/mcp$/i.test(trimmed) ? trimmed : `${trimmed}/mcp`;
+}
+function endpointLabel(endpoint) {
+  return endpoint.replace(/^https?:\/\//i, "").replace(/\/mcp$/i, "");
+}
 function asciiKey(ext) {
   const rand = Math.random().toString(36).slice(2, 8);
   return `laoflchmd-export-${Date.now().toString(36)}-${rand}.${ext}`;
@@ -2308,10 +2317,10 @@ function findUnreachableImages(md) {
   }
   return found.slice(0, 5);
 }
-async function callMcpTool(name, args, timeoutMs = 3e5) {
+async function callMcpTool(name, args, endpoint, timeoutMs = 3e5) {
   let res;
   try {
-    res = await fetch(MCP_ENDPOINT, {
+    res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2330,11 +2339,11 @@ async function callMcpTool(name, args, timeoutMs = 3e5) {
       throw new Error(`调用 laoflchmd-mcp 超时（>${Math.round(timeoutMs / 1e3)}s），请稍后重试`);
     }
     throw new Error(
-      `连不上 laoflchmd-mcp（127.0.0.1:8124）：${e?.message || e}
-请确认 laoflchmd-mcp 容器已启动`
+      `连不上 laoflchmd-mcp（${endpointLabel(endpoint)}）：${e?.message || e}
+请确认 laoflchmd-mcp 已启动，或在「设置 → 扩展」里改服务地址`
     );
   }
-  if (!res.ok) throw new Error(`laoflchmd-mcp 返回 HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`laoflchmd-mcp（${endpointLabel(endpoint)}）返回 HTTP ${res.status}`);
   const raw = await res.text();
   const dataLines = raw.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("data:"));
   const payload = dataLines.length ? dataLines[dataLines.length - 1].slice(5).trim() : raw;
@@ -2352,7 +2361,7 @@ async function callMcpTool(name, args, timeoutMs = 3e5) {
     return { success: false, message: text || "laoflchmd-mcp 没有返回内容" };
   }
 }
-async function convertMarkdownToPdf(markdown, baseName, toc = false) {
+async function convertMarkdownToPdf(markdown, baseName, endpoint, toc = false) {
   const key = asciiKey("pdf");
   const result = await callMcpTool("md2pdf", {
     // 中文 key 会让 MCP 的签名器报 SignatureDoesNotMatch，这里始终用 ASCII 临时 key
@@ -2362,7 +2371,7 @@ async function convertMarkdownToPdf(markdown, baseName, toc = false) {
     bucket: "tmp",
     title: baseName,
     toc
-  }, 3e5);
+  }, endpoint, 3e5);
   if (!result?.success) {
     throw new Error(result?.message || result?.error || "PDF 转换失败");
   }
@@ -2378,8 +2387,14 @@ function registerPdfExportHandlers() {
     "export:mcpPdf",
     async (event, markdown, options) => {
       const baseName = (options?.baseName || "document").replace(/[\\/:*?"<>|]/g, "_");
+      const endpoint = normalizeEndpoint(options?.endpoint);
       const warnings = findUnreachableImages(markdown);
-      const { buffer, elapsed } = await convertMarkdownToPdf(markdown, baseName, options?.toc);
+      const { buffer, elapsed } = await convertMarkdownToPdf(
+        markdown,
+        baseName,
+        endpoint,
+        options?.toc
+      );
       if (options.mode === "s3") {
         if (!options.s3) throw new Error("缺少 S3 保存参数");
         const client = createS3Client(options.s3.config);
@@ -2413,16 +2428,29 @@ function registerPdfExportHandlers() {
       return { path: result.filePath, size: buffer.length, elapsed, warnings };
     }
   );
-  electron.ipcMain.handle("export:mcpPdfHealth", async () => {
+  electron.ipcMain.handle("export:mcpPdfHealth", async (_event, endpointRaw) => {
+    const endpoint = normalizeEndpoint(endpointRaw);
     try {
-      const result = await callMcpTool("pandoc_health", {}, 8e3);
-      return { ok: Boolean(result?.success ?? true), detail: result };
+      const result = await callMcpTool("pandoc_health", {}, endpoint, 8e3);
+      return { ok: Boolean(result?.success ?? true), detail: result, endpoint };
     } catch (e) {
-      return { ok: false, detail: e?.message || String(e) };
+      return { ok: false, detail: e?.message || String(e), endpoint };
     }
   });
 }
 const VERSION_NOTES = [
+  {
+    version: "1.0.17",
+    date: "2026-12-18",
+    title: "扩展设置：laoflchmd-mcp 开关与服务地址",
+    changes: [
+      "全局设置新增「扩展」标签页：可启停 laoflchmd-mcp，并配置 MCP 服务地址（默认 http://127.0.0.1:8124/mcp）",
+      "开关按既有分组样式放在标题行右侧，左边显示「已开启 / 已关闭」；关闭后工具栏「导出 PDF」变灰并提示到设置里启用，菜单导出同样给出提示",
+      "服务地址容错：只填 127.0.0.1:8124 这类 host:port 也能用，保存后自动按 /mcp 访问",
+      "扩展面板新增「测试连接」：即时探活并回显实际请求的端点，失败时直接显示连不上哪个地址",
+      "导出 PDF 全部走该地址，不再写死 8124；转换失败的报错会带上当前端点，便于区分是服务没启动还是地址填错"
+    ]
+  },
   {
     version: "1.0.16",
     date: "2026-12-18",

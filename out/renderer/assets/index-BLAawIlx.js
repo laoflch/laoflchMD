@@ -8513,6 +8513,7 @@ const DEFAULT_RAFT_HOST = "127.0.0.1";
 const DEFAULT_RAFT_GRPC_PORT = "29999";
 const DEFAULT_RAFT_REST_PORT = "18080";
 const DEFAULT_RAFT_GROUP = "group-laoflchMD-etc";
+const DEFAULT_MCP_ENDPOINT = "http://127.0.0.1:8124/mcp";
 const useSettingsStore = /* @__PURE__ */ defineStore("settings", () => {
   const useCodeMirror = /* @__PURE__ */ ref(true);
   const indexEnabled = /* @__PURE__ */ ref(true);
@@ -8536,6 +8537,8 @@ const useSettingsStore = /* @__PURE__ */ defineStore("settings", () => {
   const raftGrpcPort = /* @__PURE__ */ ref(DEFAULT_RAFT_GRPC_PORT);
   const raftRestPort = /* @__PURE__ */ ref(DEFAULT_RAFT_REST_PORT);
   const raftGroup = /* @__PURE__ */ ref(DEFAULT_RAFT_GROUP);
+  const mcpEnabled = /* @__PURE__ */ ref(true);
+  const mcpEndpoint = /* @__PURE__ */ ref(DEFAULT_MCP_ENDPOINT);
   if (typeof localStorage !== "undefined") {
     try {
       const raw2 = localStorage.getItem(SETTINGS_KEY);
@@ -8569,6 +8572,8 @@ const useSettingsStore = /* @__PURE__ */ defineStore("settings", () => {
         if (saved.raftGrpcPort) raftGrpcPort.value = saved.raftGrpcPort;
         if (saved.raftRestPort) raftRestPort.value = saved.raftRestPort;
         if (saved.raftGroup) raftGroup.value = saved.raftGroup;
+        if (typeof saved.mcpEnabled === "boolean") mcpEnabled.value = saved.mcpEnabled;
+        if (saved.mcpEndpoint) mcpEndpoint.value = saved.mcpEndpoint;
       }
     } catch {
     }
@@ -8596,7 +8601,9 @@ const useSettingsStore = /* @__PURE__ */ defineStore("settings", () => {
       raftProtocol,
       raftGrpcPort,
       raftRestPort,
-      raftGroup
+      raftGroup,
+      mcpEnabled,
+      mcpEndpoint
     ],
     () => {
       const data2 = {
@@ -8621,7 +8628,9 @@ const useSettingsStore = /* @__PURE__ */ defineStore("settings", () => {
         raftProtocol: raftProtocol.value,
         raftGrpcPort: raftGrpcPort.value,
         raftRestPort: raftRestPort.value,
-        raftGroup: raftGroup.value
+        raftGroup: raftGroup.value,
+        mcpEnabled: mcpEnabled.value,
+        mcpEndpoint: mcpEndpoint.value
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(data2));
     }
@@ -8648,7 +8657,9 @@ const useSettingsStore = /* @__PURE__ */ defineStore("settings", () => {
     raftProtocol,
     raftGrpcPort,
     raftRestPort,
-    raftGroup
+    raftGroup,
+    mcpEnabled,
+    mcpEndpoint
   };
 });
 let toastSeq = 0;
@@ -25789,6 +25800,7 @@ function hello() {
 function usePdfExport() {
   const store = useEditorStore();
   const s3 = useS3Store();
+  const settings = useSettingsStore();
   const toast = useToastStore();
   const busy = /* @__PURE__ */ ref(false);
   function baseName() {
@@ -25807,7 +25819,12 @@ function usePdfExport() {
     const target = resolveS3Target();
     return target ? `${target.bucket}/${target.key}` : "未选择 S3 桶";
   });
+  const enabled = computed(() => settings.mcpEnabled);
   async function exportPdf(mode) {
+    if (!settings.mcpEnabled) {
+      toast.pushToast("err", "laoflchmd-mcp 扩展已关闭，请在「设置 → 扩展」中启用");
+      return;
+    }
     if (!store.isMarkdownFile) {
       toast.pushToast("err", "只有 Markdown 文档支持导出 PDF");
       return;
@@ -25828,6 +25845,7 @@ function usePdfExport() {
       const markdown2 = store.currentMarkdown();
       const result = await window.api.exportPdfMcp(markdown2, {
         baseName: baseName(),
+        endpoint: settings.mcpEndpoint,
         mode,
         ...target ? { s3: { config: s3.plainConfig(), bucket: target.bucket, key: target.key } } : {}
       });
@@ -25847,7 +25865,7 @@ function usePdfExport() {
       setTimeout(() => toast.removeToast(toastId), 6e3);
     }
   }
-  return { busy, exportPdf, s3TargetLabel };
+  return { busy, enabled, exportPdf, s3TargetLabel };
 }
 const isOpen = /* @__PURE__ */ ref(false);
 const showReplace = /* @__PURE__ */ ref(false);
@@ -26275,7 +26293,7 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             title: "新建 (Ctrl+N)",
             onClick: handleNew
           }, [..._cache[9] || (_cache[9] = [
-            createStaticVNode('<span class="tool-icon" data-v-2eab87bf><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-2eab87bf><rect x="2" y="3" width="12" height="10" rx="1" data-v-2eab87bf></rect><path d="M8 6v4M6 8h4" data-v-2eab87bf></path></svg></span><span class="tool-label" data-v-2eab87bf>新建</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-debe3e95><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-debe3e95><rect x="2" y="3" width="12" height="10" rx="1" data-v-debe3e95></rect><path d="M8 6v4M6 8h4" data-v-debe3e95></path></svg></span><span class="tool-label" data-v-debe3e95>新建</span>', 2)
           ])]),
           createBaseVNode("button", {
             class: "tool-btn",
@@ -26301,14 +26319,14 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             title: "保存 (Ctrl+S)",
             onClick: handleSave
           }, [..._cache[11] || (_cache[11] = [
-            createStaticVNode('<span class="tool-icon" data-v-2eab87bf><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-2eab87bf><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-2eab87bf></path><path d="M4 5h5v4H4z" data-v-2eab87bf></path></svg></span><span class="tool-label" data-v-2eab87bf>保存</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-debe3e95><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-debe3e95><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-debe3e95></path><path d="M4 5h5v4H4z" data-v-debe3e95></path></svg></span><span class="tool-label" data-v-debe3e95>保存</span>', 2)
           ])]),
           createBaseVNode("button", {
             class: "tool-btn",
             title: "另存为 (Ctrl+Shift+S)",
             onClick: handleSaveAs
           }, [..._cache[12] || (_cache[12] = [
-            createStaticVNode('<span class="tool-icon" data-v-2eab87bf><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-2eab87bf><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-2eab87bf></path><path d="M7 10V8h2v2h-2z" data-v-2eab87bf></path><path d="M3.5 8h.01" data-v-2eab87bf></path></svg></span><span class="tool-label" data-v-2eab87bf>另存为</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-debe3e95><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-debe3e95><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-debe3e95></path><path d="M7 10V8h2v2h-2z" data-v-debe3e95></path><path d="M3.5 8h.01" data-v-debe3e95></path></svg></span><span class="tool-label" data-v-debe3e95>另存为</span>', 2)
           ])]),
           createBaseVNode("div", {
             ref_key: "exportMenuRef",
@@ -26317,15 +26335,15 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
           }, [
             createBaseVNode("button", {
               class: "tool-btn export-main",
-              disabled: unref(pdfExport).busy.value,
-              title: unref(pdfExport).busy.value ? "正在转换 PDF…" : "导出 PDF（pandoc）",
+              disabled: unref(pdfExport).busy.value || !unref(pdfExport).enabled.value,
+              title: !unref(pdfExport).enabled.value ? "laoflchmd-mcp 已关闭，请在「设置 → 扩展」中启用" : unref(pdfExport).busy.value ? "正在转换 PDF…" : "导出 PDF（pandoc）",
               onClick: _cache[1] || (_cache[1] = ($event) => runExport("download"))
             }, [..._cache[13] || (_cache[13] = [
-              createStaticVNode('<span class="tool-icon" data-v-2eab87bf><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-2eab87bf><path d="M4 1.5h5l3 3V13a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 13V3a1.5 1.5 0 0 1 1.5-1.5Z" data-v-2eab87bf></path><path d="M9 1.5V5h3" data-v-2eab87bf></path><path d="M5.5 8.5h2.2a1.1 1.1 0 0 1 0 2.2H5.5V8.5Zm0 0v4.2" data-v-2eab87bf></path><path d="M10 8.5h1v4" data-v-2eab87bf></path></svg></span><span class="tool-label" data-v-2eab87bf>导出 PDF</span>', 2)
+              createStaticVNode('<span class="tool-icon" data-v-debe3e95><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-debe3e95><path d="M4 1.5h5l3 3V13a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 13V3a1.5 1.5 0 0 1 1.5-1.5Z" data-v-debe3e95></path><path d="M9 1.5V5h3" data-v-debe3e95></path><path d="M5.5 8.5h2.2a1.1 1.1 0 0 1 0 2.2H5.5V8.5Zm0 0v4.2" data-v-debe3e95></path><path d="M10 8.5h1v4" data-v-debe3e95></path></svg></span><span class="tool-label" data-v-debe3e95>导出 PDF</span>', 2)
             ])], 8, _hoisted_4$a),
             createBaseVNode("button", {
               class: "tool-btn export-caret",
-              disabled: unref(pdfExport).busy.value,
+              disabled: unref(pdfExport).busy.value || !unref(pdfExport).enabled.value,
               title: "选择导出方式",
               onClick: withModifiers(toggleExportMenu, ["stop"])
             }, [..._cache[14] || (_cache[14] = [
@@ -26428,7 +26446,7 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             title: "关于 (Ctrl+Shift+A)",
             onClick: _cache[6] || (_cache[6] = ($event) => _ctx.$emit("about"))
           }, [..._cache[18] || (_cache[18] = [
-            createStaticVNode('<span class="tool-icon" data-v-2eab87bf><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-2eab87bf><circle cx="8" cy="8" r="6.5" data-v-2eab87bf></circle><path d="M8 7.5V11M8 5.2v.01" data-v-2eab87bf></path></svg></span><span class="tool-label" data-v-2eab87bf>关于</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-debe3e95><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-debe3e95><circle cx="8" cy="8" r="6.5" data-v-debe3e95></circle><path d="M8 7.5V11M8 5.2v.01" data-v-debe3e95></path></svg></span><span class="tool-label" data-v-debe3e95>关于</span>', 2)
           ])]),
           unref(settings).indexEnabled ? (openBlock(), createElementBlock("button", {
             key: 0,
@@ -26457,7 +26475,7 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const Toolbar = /* @__PURE__ */ _export_sfc(_sfc_main$c, [["__scopeId", "data-v-2eab87bf"]]);
+const Toolbar = /* @__PURE__ */ _export_sfc(_sfc_main$c, [["__scopeId", "data-v-debe3e95"]]);
 let rangeFrom = [], rangeTo = [];
 (() => {
   let numbers = "lc,34,7n,7,7b,19,,,,2,,2,,,20,b,1c,l,g,,2t,7,2,6,2,2,,4,z,,u,r,2j,b,1m,9,9,,o,4,,9,,3,,5,17,3,1n,9,16,o,,x,1i,3,,i,,7,a,2,t,3,1k,,,7,2,2,2,3,9,,a,2,q,,2,3,1k,,,5,4,2,2,3,3,,u,2,3,,b,3,1k,,,8,,3,,3,k,2,m,6,,3,1k,,,7,2,2,2,3,7,3,a,2,u,,1n,5,3,3,,4,9,,14,5,1j,,,7,,3,,4,7,2,b,2,t,3,1k,,,7,,3,,4,7,2,b,2,f,,c,4,1j,2,,7,,3,,4,9,,a,2,t,3,1y,,4,6,,,,8,i,2,1p,,,8,c,8,2q,,,a,b,7,21,2,r,,,,,,4,2,1d,k,,2,5,b,,10,9,,2u,b,,6,n,4,4,3,g,4,d,,,3,6,,f,,jj,3,qa,4,s,3,t,2,u,2,1s,w,9,,19,3,,,39,2,y,,3a,c,4,c,63,5,1l,a,,,,,2,o,2,,1c,1a,2,c,k,5,1b,h,12,9,c,3,u,d,1k,e,1c,k,48,3,,l,4,,6,,2,3,5i,1s,ek,,5f,x,2da,3,3x,,2o,w,fe,6,2x,2,n9w,4,,a,w,2,28,2,7k,,3,,4,,n,5,4,,2b,2,1e,i,q,i,d,,12,8,p,d,18,4,1b,e,10,,1v,e,c,,8,2,1a,,1f,,,3,2,2,5,2,,,15,5,5,2,6k,8,,2,fn4,,kh,g,g,g,a6,2,gt,,6a,,45,5,1ae,3,,2,5,4,14,3,4,,4l,2,fx,4,1t,5,8t,2,25,6,1y,b,1d,4,3e,3,1h,f,15,,2,2,a,4,19,b,7,,1p,3,10,e,g,2,18,,c,3,1c,e,8,4,,2,2k,c,6,,2,,4d,c,l,4,1j,2,,7,2,2,2,3,9,,a,2,2,7,3,5,1v,9,,,2,,,4,,5,,,e,2,2a,i,n,,29,k,6j,7,2,9,r,2,2a,h,2y,d,2t,3,2,a,74,f,6t,6,,2,2,4,,,,2,3x,7,2,7,3,,s,a,14,7,,4,8,,9,b,1a,g,5i,8,5j,8,,8,2a,m,,e,3e,6,3,,,2,,7,,,1u,5,,2,,5,9n,4,9,2,,,1c,7,3,5,n,,44l,,6,f,8ug,i,1xc,5,1n,7,t4,,,1j,7,4,29,,b,2,f57,2,3mp,1a,2,n,f2,5,3,6,8,8,2,7,u,4,44,3,1iz,1j,4,1e,8,,e,,m,5,,f,11s,7,,h,2,7,,2,,5,2s,,4g,7,af,,1p,4,e4,4,72,2,6r,,2,,7,2,5,,d6,7,31,7,240,5".split(",").map((s2) => s2 ? parseInt(s2, 36) : 1);
@@ -52522,9 +52540,9 @@ const _hoisted_23$3 = ["srcdoc"];
 const _hoisted_24$3 = ["innerHTML"];
 const _hoisted_25$3 = { class: "status-bar" };
 const _hoisted_26$3 = ["title"];
-const _hoisted_27$2 = { class: "status-right" };
-const _hoisted_28$2 = { class: "status-count" };
-const _hoisted_29$2 = { class: "status-count" };
+const _hoisted_27$3 = { class: "status-right" };
+const _hoisted_28$3 = { class: "status-count" };
+const _hoisted_29$3 = { class: "status-count" };
 const _sfc_main$a = /* @__PURE__ */ defineComponent({
   __name: "Editor",
   setup(__props) {
@@ -53435,9 +53453,9 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
               class: "status-path",
               title: statusPath.value
             }, toDisplayString(statusPath.value), 9, _hoisted_26$3)) : createCommentVNode("", true),
-            createBaseVNode("span", _hoisted_27$2, [
-              createBaseVNode("span", _hoisted_28$2, "源 " + toDisplayString(sourceCharCount.value) + " 字符", 1),
-              createBaseVNode("span", _hoisted_29$2, "预览 " + toDisplayString(previewCharCount.value) + " 字符", 1)
+            createBaseVNode("span", _hoisted_27$3, [
+              createBaseVNode("span", _hoisted_28$3, "源 " + toDisplayString(sourceCharCount.value) + " 字符", 1),
+              createBaseVNode("span", _hoisted_29$3, "预览 " + toDisplayString(previewCharCount.value) + " 字符", 1)
             ])
           ])
         ]))
@@ -55072,20 +55090,20 @@ const _hoisted_26$2 = {
   stroke: "currentColor",
   "stroke-width": "1.6"
 };
-const _hoisted_27$1 = { class: "s3-item-name" };
-const _hoisted_28$1 = ["onClick"];
-const _hoisted_29$1 = {
+const _hoisted_27$2 = { class: "s3-item-name" };
+const _hoisted_28$2 = ["onClick"];
+const _hoisted_29$2 = {
   key: 3,
   class: "s3-indexed-tag vector",
   title: "已生成向量索引"
 };
-const _hoisted_30$1 = {
+const _hoisted_30$2 = {
   key: 0,
   class: "s3-empty"
 };
-const _hoisted_31$1 = { class: "s3-modal" };
-const _hoisted_32$1 = { class: "s3-details" };
-const _hoisted_33$1 = { class: "s3-detail-row" };
+const _hoisted_31$2 = { class: "s3-modal" };
+const _hoisted_32$2 = { class: "s3-details" };
+const _hoisted_33$2 = { class: "s3-detail-row" };
 const _hoisted_34$1 = { class: "s3-detail-value" };
 const _hoisted_35$1 = { class: "s3-detail-row" };
 const _hoisted_36$1 = { class: "s3-detail-value" };
@@ -55789,17 +55807,17 @@ const _sfc_main$6 = /* @__PURE__ */ defineComponent({
                     ])])) : (openBlock(), createElementBlock("svg", _hoisted_26$2, [..._cache[34] || (_cache[34] = [
                       createBaseVNode("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" }, null, -1)
                     ])])),
-                    createBaseVNode("span", _hoisted_27$1, toDisplayString(decodeName(file.name)), 1),
+                    createBaseVNode("span", _hoisted_27$2, toDisplayString(decodeName(file.name)), 1),
                     indexedKeys.value.has(file.key) ? (openBlock(), createElementBlock("span", {
                       key: 2,
                       class: "s3-indexed-tag",
                       title: "查看索引详情",
                       onClick: withModifiers(($event) => showIndexInfo(file), ["stop"])
-                    }, "全文", 8, _hoisted_28$1)) : createCommentVNode("", true),
-                    vectorIndexedKeys.value.has(file.key) ? (openBlock(), createElementBlock("span", _hoisted_29$1, "向量")) : createCommentVNode("", true)
+                    }, "全文", 8, _hoisted_28$2)) : createCommentVNode("", true),
+                    vectorIndexedKeys.value.has(file.key) ? (openBlock(), createElementBlock("span", _hoisted_29$2, "向量")) : createCommentVNode("", true)
                   ], 42, _hoisted_24$2);
                 }), 128)),
-                unref(s3).folders.length === 0 && unref(s3).files.length === 0 ? (openBlock(), createElementBlock("div", _hoisted_30$1, " 此目录为空 ")) : createCommentVNode("", true)
+                unref(s3).folders.length === 0 && unref(s3).files.length === 0 ? (openBlock(), createElementBlock("div", _hoisted_30$2, " 此目录为空 ")) : createCommentVNode("", true)
               ], 64))
             ])
           ]))
@@ -55965,10 +55983,10 @@ const _sfc_main$6 = /* @__PURE__ */ defineComponent({
           class: "s3-modal-mask",
           onClick: _cache[13] || (_cache[13] = withModifiers(($event) => showDetailsDialog.value = false, ["self"]))
         }, [
-          createBaseVNode("div", _hoisted_31$1, [
+          createBaseVNode("div", _hoisted_31$2, [
             _cache[51] || (_cache[51] = createBaseVNode("h4", null, "文件详情", -1)),
-            createBaseVNode("div", _hoisted_32$1, [
-              createBaseVNode("div", _hoisted_33$1, [
+            createBaseVNode("div", _hoisted_32$2, [
+              createBaseVNode("div", _hoisted_33$2, [
                 _cache[46] || (_cache[46] = createBaseVNode("span", { class: "s3-detail-label" }, "文件名", -1)),
                 createBaseVNode("span", _hoisted_34$1, toDisplayString(currentFile.value?.name), 1)
               ]),
@@ -56317,22 +56335,22 @@ const _hoisted_26$1 = {
   key: 1,
   class: "search-empty"
 };
-const _hoisted_27 = {
+const _hoisted_27$1 = {
   key: 2,
   class: "search-empty"
 };
-const _hoisted_28 = { class: "search-status" };
-const _hoisted_29 = { class: "status-text" };
-const _hoisted_30 = {
+const _hoisted_28$1 = { class: "search-status" };
+const _hoisted_29$1 = { class: "status-text" };
+const _hoisted_30$1 = {
   key: 0,
   class: "vector-stats"
 };
-const _hoisted_31 = ["disabled"];
-const _hoisted_32 = {
+const _hoisted_31$1 = ["disabled"];
+const _hoisted_32$1 = {
   key: 0,
   class: "search-notice"
 };
-const _hoisted_33 = {
+const _hoisted_33$1 = {
   key: 1,
   class: "search-error"
 };
@@ -56753,23 +56771,23 @@ const _sfc_main$3 = /* @__PURE__ */ defineComponent({
                     r2.score ? (openBlock(), createElementBlock("span", _hoisted_25$1, toDisplayString(r2.score.toFixed(2)), 1)) : createCommentVNode("", true)
                   ])
                 ], 8, _hoisted_19$1);
-              }), 128)) : fulltextSearched.value && !fulltextSearching.value && !fulltextError.value ? (openBlock(), createElementBlock("div", _hoisted_26$1, "没有匹配的文档")) : (openBlock(), createElementBlock("div", _hoisted_27, "输入关键词开始检索"))
+              }), 128)) : fulltextSearched.value && !fulltextSearching.value && !fulltextError.value ? (openBlock(), createElementBlock("div", _hoisted_26$1, "没有匹配的文档")) : (openBlock(), createElementBlock("div", _hoisted_27$1, "输入关键词开始检索"))
             ])
           ], 64)) : activeIndexTab.value === "vector" && !vectorOff.value ? (openBlock(), createElementBlock(Fragment, { key: 2 }, [
-            createBaseVNode("div", _hoisted_28, [
+            createBaseVNode("div", _hoisted_28$1, [
               createBaseVNode("span", {
                 class: normalizeClass(["status-dot", vectorChecking.value ? "checking" : vectorInfo.value ? "ok" : "err"])
               }, null, 2),
-              createBaseVNode("span", _hoisted_29, "gRPC " + toDisplayString(unref(settings).grpcHost) + ":" + toDisplayString(unref(settings).grpcPort), 1),
-              vectorInfo.value ? (openBlock(), createElementBlock("span", _hoisted_30, toDisplayString(vectorInfo.value.numElements) + " 条", 1)) : createCommentVNode("", true),
+              createBaseVNode("span", _hoisted_29$1, "gRPC " + toDisplayString(unref(settings).grpcHost) + ":" + toDisplayString(unref(settings).grpcPort), 1),
+              vectorInfo.value ? (openBlock(), createElementBlock("span", _hoisted_30$1, toDisplayString(vectorInfo.value.numElements) + " 条", 1)) : createCommentVNode("", true),
               createBaseVNode("button", {
                 class: "check-btn",
                 disabled: vectorChecking.value,
                 onClick: checkVectorIndex
-              }, toDisplayString(vectorChecking.value ? "检查中" : "检查索引"), 9, _hoisted_31)
+              }, toDisplayString(vectorChecking.value ? "检查中" : "检查索引"), 9, _hoisted_31$1)
             ]),
-            notice.value ? (openBlock(), createElementBlock("div", _hoisted_32, toDisplayString(notice.value), 1)) : createCommentVNode("", true),
-            vectorError.value ? (openBlock(), createElementBlock("div", _hoisted_33, toDisplayString(vectorError.value), 1)) : createCommentVNode("", true),
+            notice.value ? (openBlock(), createElementBlock("div", _hoisted_32$1, toDisplayString(notice.value), 1)) : createCommentVNode("", true),
+            vectorError.value ? (openBlock(), createElementBlock("div", _hoisted_33$1, toDisplayString(vectorError.value), 1)) : createCommentVNode("", true),
             vectorSearching.value ? (openBlock(), createElementBlock("div", _hoisted_34, [..._cache[8] || (_cache[8] = [
               createBaseVNode("span", { class: "loading-spinner" }, null, -1),
               createTextVNode(" 搜索中... ", -1)
@@ -56865,7 +56883,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
   emits: ["close"],
   setup(__props, { emit: __emit }) {
     const emit2 = __emit;
-    const version2 = /* @__PURE__ */ ref("1.0.16");
+    const version2 = /* @__PURE__ */ ref("1.0.17");
     const notes = /* @__PURE__ */ ref([]);
     onMounted(async () => {
       try {
@@ -56929,7 +56947,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const AboutDialog = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-35a2d062"]]);
+const AboutDialog = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-650fcf4c"]]);
 const _hoisted_1$1 = { class: "settings-dialog" };
 const _hoisted_2$1 = { class: "settings-tabs" };
 const _hoisted_3$1 = ["onClick"];
@@ -56955,7 +56973,14 @@ const _hoisted_22 = ["disabled"];
 const _hoisted_23 = { class: "radio-group" };
 const _hoisted_24 = ["disabled"];
 const _hoisted_25 = ["disabled"];
-const _hoisted_26 = {
+const _hoisted_26 = { class: "settings-pane" };
+const _hoisted_27 = { class: "settings-section-head" };
+const _hoisted_28 = { class: "section-switch" };
+const _hoisted_29 = ["disabled"];
+const _hoisted_30 = { class: "settings-field inline-field" };
+const _hoisted_31 = { class: "mcp-test-row" };
+const _hoisted_32 = ["disabled"];
+const _hoisted_33 = {
   key: 0,
   class: "settings-error"
 };
@@ -56991,11 +57016,18 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
     const draftRaftGrpcPort = /* @__PURE__ */ ref("");
     const draftRaftRestPort = /* @__PURE__ */ ref("");
     const draftRaftGroup = /* @__PURE__ */ ref("");
+    const draftMcpEnabled = /* @__PURE__ */ ref(true);
+    const draftMcpEndpoint = /* @__PURE__ */ ref("");
+    const mcpTest = /* @__PURE__ */ ref({
+      state: "idle",
+      text: ""
+    });
     const errorMsg = /* @__PURE__ */ ref("");
     const TABS = [
       { key: "editor", label: "编辑器" },
       { key: "index", label: "索引服务" },
-      { key: "raft", label: "Raft" }
+      { key: "raft", label: "Raft" },
+      { key: "extension", label: "扩展" }
     ];
     const activeTab = /* @__PURE__ */ ref("editor");
     const bodyEl = /* @__PURE__ */ ref(null);
@@ -57035,6 +57067,9 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
           draftRaftGrpcPort.value = settings.raftGrpcPort;
           draftRaftRestPort.value = settings.raftRestPort;
           draftRaftGroup.value = settings.raftGroup;
+          draftMcpEnabled.value = settings.mcpEnabled;
+          draftMcpEndpoint.value = settings.mcpEndpoint;
+          mcpTest.value = { state: "idle", text: "" };
           errorMsg.value = "";
         }
       }
@@ -57103,6 +57138,14 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
           return;
         }
       }
+      if (draftMcpEnabled.value && !draftMcpEndpoint.value.trim()) {
+        fail("extension", "laoflchmd-mcp 服务地址不能为空");
+        return;
+      }
+      if (draftMcpEndpoint.value.trim() && /\s/.test(draftMcpEndpoint.value.trim())) {
+        fail("extension", "laoflchmd-mcp 服务地址不能包含空格");
+        return;
+      }
       settings.useCodeMirror = draftUseCodeMirror.value;
       settings.indexProtocol = draftProtocol.value;
       settings.grpcHost = draftGrpcHost.value.trim();
@@ -57125,7 +57168,23 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
       settings.raftGrpcPort = draftRaftGrpcPort.value.trim();
       settings.raftRestPort = draftRaftRestPort.value.trim();
       settings.raftGroup = draftRaftGroup.value.trim();
+      settings.mcpEnabled = draftMcpEnabled.value;
+      settings.mcpEndpoint = draftMcpEndpoint.value.trim();
       emit2("close");
+    }
+    async function testMcpConnection() {
+      mcpTest.value = { state: "testing", text: "正在连接…" };
+      try {
+        const r2 = await window.api.exportPdfMcpHealth(draftMcpEndpoint.value.trim());
+        if (r2.ok) {
+          mcpTest.value = { state: "ok", text: `连接正常：${r2.endpoint || draftMcpEndpoint.value}` };
+        } else {
+          const detail = typeof r2.detail === "string" ? r2.detail : JSON.stringify(r2.detail);
+          mcpTest.value = { state: "err", text: `连接失败：${detail}` };
+        }
+      } catch (e) {
+        mcpTest.value = { state: "err", text: `连接失败：${e?.message || e}` };
+      }
     }
     function cancel() {
       emit2("close");
@@ -57138,7 +57197,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
       }, [
         createBaseVNode("div", _hoisted_1$1, [
           createBaseVNode("div", { class: "settings-header" }, [
-            _cache[24] || (_cache[24] = createBaseVNode("div", { class: "settings-title" }, "全局设置", -1)),
+            _cache[26] || (_cache[26] = createBaseVNode("div", { class: "settings-title" }, "全局设置", -1)),
             createBaseVNode("button", {
               class: "settings-close",
               title: "关闭",
@@ -57160,10 +57219,10 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
             class: "settings-body"
           }, [
             withDirectives(createBaseVNode("div", _hoisted_4$1, [
-              _cache[28] || (_cache[28] = createBaseVNode("div", { class: "settings-section-title" }, "编辑器", -1)),
+              _cache[30] || (_cache[30] = createBaseVNode("div", { class: "settings-section-title" }, "编辑器", -1)),
               createBaseVNode("div", _hoisted_5, [
                 createBaseVNode("div", _hoisted_6, [
-                  _cache[26] || (_cache[26] = createBaseVNode("div", { class: "field-label" }, "使用 CodeMirror 编辑器", -1)),
+                  _cache[28] || (_cache[28] = createBaseVNode("div", { class: "field-label" }, "使用 CodeMirror 编辑器", -1)),
                   createBaseVNode("label", {
                     class: normalizeClass(["switch", { on: draftUseCodeMirror.value }])
                   }, [
@@ -57173,19 +57232,19 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 512), [
                       [vModelCheckbox, draftUseCodeMirror.value]
                     ]),
-                    _cache[25] || (_cache[25] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
+                    _cache[27] || (_cache[27] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
                   ], 2)
                 ]),
-                _cache[27] || (_cache[27] = createBaseVNode("p", { class: "field-hint" }, "开启后编辑区使用 CodeMirror（带语法高亮）；关闭则回退到原来的纯文本编辑框", -1))
+                _cache[29] || (_cache[29] = createBaseVNode("p", { class: "field-hint" }, "开启后编辑区使用 CodeMirror（带语法高亮）；关闭则回退到原来的纯文本编辑框", -1))
               ])
             ], 512), [
               [vShow, activeTab.value === "editor"]
             ]),
             withDirectives(createBaseVNode("div", _hoisted_7, [
-              _cache[51] || (_cache[51] = createBaseVNode("div", { class: "settings-section-title" }, "索引配置", -1)),
+              _cache[53] || (_cache[53] = createBaseVNode("div", { class: "settings-section-title" }, "索引配置", -1)),
               createBaseVNode("div", _hoisted_8, [
                 createBaseVNode("div", _hoisted_9, [
-                  _cache[30] || (_cache[30] = createBaseVNode("div", { class: "field-label" }, "启动索引服务", -1)),
+                  _cache[32] || (_cache[32] = createBaseVNode("div", { class: "field-label" }, "启动索引服务", -1)),
                   createBaseVNode("div", _hoisted_10, [
                     createBaseVNode("span", {
                       class: normalizeClass(["section-switch-state", { on: draftIndexEnabled.value }])
@@ -57199,17 +57258,17 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                       }, null, 512), [
                         [vModelCheckbox, draftIndexEnabled.value]
                       ]),
-                      _cache[29] || (_cache[29] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
+                      _cache[31] || (_cache[31] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
                     ], 2)
                   ])
                 ]),
-                _cache[31] || (_cache[31] = createBaseVNode("p", { class: "field-hint" }, "索引服务总开关，关闭后所有索引功能不可用", -1))
+                _cache[33] || (_cache[33] = createBaseVNode("p", { class: "field-hint" }, "索引服务总开关，关闭后所有索引功能不可用", -1))
               ]),
-              _cache[52] || (_cache[52] = createBaseVNode("div", { class: "settings-divider" }, null, -1)),
+              _cache[54] || (_cache[54] = createBaseVNode("div", { class: "settings-divider" }, null, -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-section-head", { dimmed: !draftIndexEnabled.value }])
               }, [
-                _cache[33] || (_cache[33] = createBaseVNode("div", { class: "settings-section-title" }, "全文检索服务（laoflchdb-rust）", -1)),
+                _cache[35] || (_cache[35] = createBaseVNode("div", { class: "settings-section-title" }, "全文检索服务（laoflchdb-rust）", -1)),
                 createBaseVNode("div", _hoisted_11, [
                   createBaseVNode("span", {
                     class: normalizeClass(["section-switch-state", { on: draftIndexEnabled.value && draftFulltextEnabled.value }])
@@ -57224,15 +57283,15 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 8, _hoisted_12), [
                       [vModelCheckbox, draftFulltextEnabled.value]
                     ]),
-                    _cache[32] || (_cache[32] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
+                    _cache[34] || (_cache[34] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
                   ], 2)
                 ])
               ], 2),
-              _cache[53] || (_cache[53] = createBaseVNode("p", { class: "field-hint" }, "关闭后全文索引（检索 / 生成索引 / 全文标签）功能关闭，为后续其它类型索引扩展预留", -1)),
+              _cache[55] || (_cache[55] = createBaseVNode("p", { class: "field-hint" }, "关闭后全文索引（检索 / 生成索引 / 全文标签）功能关闭，为后续其它类型索引扩展预留", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field", { dimmed: draftProtocol.value !== "grpc" || !draftIndexEnabled.value || !draftFulltextEnabled.value }])
               }, [
-                _cache[37] || (_cache[37] = createBaseVNode("div", { class: "field-label" }, "连接协议", -1)),
+                _cache[39] || (_cache[39] = createBaseVNode("div", { class: "field-label" }, "连接协议", -1)),
                 createBaseVNode("div", _hoisted_13, [
                   createBaseVNode("label", {
                     class: normalizeClass(["radio-option", { active: draftProtocol.value === "grpc" }])
@@ -57244,7 +57303,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 512), [
                       [vModelRadio, draftProtocol.value]
                     ]),
-                    _cache[34] || (_cache[34] = createBaseVNode("span", null, "gRPC", -1))
+                    _cache[36] || (_cache[36] = createBaseVNode("span", null, "gRPC", -1))
                   ], 2),
                   createBaseVNode("label", {
                     class: normalizeClass(["radio-option", { active: draftProtocol.value === "rest" }])
@@ -57256,18 +57315,18 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 512), [
                       [vModelRadio, draftProtocol.value]
                     ]),
-                    _cache[35] || (_cache[35] = createBaseVNode("span", null, "REST", -1))
+                    _cache[37] || (_cache[37] = createBaseVNode("span", null, "REST", -1))
                   ], 2)
                 ]),
                 createBaseVNode("p", _hoisted_14, [
-                  _cache[36] || (_cache[36] = createTextVNode("选择索引服务使用的访问协议，当前选择： ", -1)),
+                  _cache[38] || (_cache[38] = createTextVNode("选择索引服务使用的访问协议，当前选择： ", -1)),
                   createBaseVNode("span", _hoisted_15, toDisplayString(draftProtocol.value === "grpc" ? "gRPC" : "REST"), 1)
                 ])
               ], 2),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field", { dimmed: draftProtocol.value !== "grpc" || !draftIndexEnabled.value || !draftFulltextEnabled.value }])
               }, [
-                _cache[39] || (_cache[39] = createBaseVNode("div", { class: "field-label" }, "gRPC 服务地址", -1)),
+                _cache[41] || (_cache[41] = createBaseVNode("div", { class: "field-label" }, "gRPC 服务地址", -1)),
                 createBaseVNode("div", _hoisted_16, [
                   withDirectives(createBaseVNode("input", {
                     "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => draftGrpcHost.value = $event),
@@ -57276,7 +57335,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   }, null, 512), [
                     [vModelText, draftGrpcHost.value]
                   ]),
-                  _cache[38] || (_cache[38] = createBaseVNode("span", { class: "port-colon" }, ":", -1)),
+                  _cache[40] || (_cache[40] = createBaseVNode("span", { class: "port-colon" }, ":", -1)),
                   withDirectives(createBaseVNode("input", {
                     "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => draftGrpcPort.value = $event),
                     class: "settings-input port",
@@ -57290,7 +57349,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field", { dimmed: draftProtocol.value !== "rest" || !draftIndexEnabled.value || !draftFulltextEnabled.value }])
               }, [
-                _cache[41] || (_cache[41] = createBaseVNode("div", { class: "field-label" }, "REST 服务地址", -1)),
+                _cache[43] || (_cache[43] = createBaseVNode("div", { class: "field-label" }, "REST 服务地址", -1)),
                 createBaseVNode("div", _hoisted_17, [
                   withDirectives(createBaseVNode("input", {
                     "onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => draftRestHost.value = $event),
@@ -57299,7 +57358,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   }, null, 512), [
                     [vModelText, draftRestHost.value]
                   ]),
-                  _cache[40] || (_cache[40] = createBaseVNode("span", { class: "port-colon" }, ":", -1)),
+                  _cache[42] || (_cache[42] = createBaseVNode("span", { class: "port-colon" }, ":", -1)),
                   withDirectives(createBaseVNode("input", {
                     "onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => draftRestPort.value = $event),
                     class: "settings-input port",
@@ -57313,7 +57372,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftFulltextEnabled.value }])
               }, [
-                _cache[42] || (_cache[42] = createBaseVNode("div", { class: "field-label" }, "索引名", -1)),
+                _cache[44] || (_cache[44] = createBaseVNode("div", { class: "field-label" }, "索引名", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => draftIndexName.value = $event),
                   class: "settings-input index-name",
@@ -57322,12 +57381,12 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   [vModelText, draftIndexName.value]
                 ])
               ], 2),
-              _cache[54] || (_cache[54] = createBaseVNode("p", { class: "field-hint" }, "全文检索使用的索引表名，默认 md_docs；字段结构升级时会自动清空重建，并重置全文索引状态", -1)),
-              _cache[55] || (_cache[55] = createBaseVNode("div", { class: "settings-divider" }, null, -1)),
+              _cache[56] || (_cache[56] = createBaseVNode("p", { class: "field-hint" }, "全文检索使用的索引表名，默认 md_docs；字段结构升级时会自动清空重建，并重置全文索引状态", -1)),
+              _cache[57] || (_cache[57] = createBaseVNode("div", { class: "settings-divider" }, null, -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-section-head", { dimmed: !draftIndexEnabled.value }])
               }, [
-                _cache[44] || (_cache[44] = createBaseVNode("div", { class: "settings-section-title" }, "向量文本索引服务（laoflchdb-rust, gRPC）", -1)),
+                _cache[46] || (_cache[46] = createBaseVNode("div", { class: "settings-section-title" }, "向量文本索引服务（laoflchdb-rust, gRPC）", -1)),
                 createBaseVNode("div", _hoisted_18, [
                   createBaseVNode("span", {
                     class: normalizeClass(["section-switch-state", { on: draftIndexEnabled.value && draftVectorTextEnabled.value }])
@@ -57342,15 +57401,15 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 8, _hoisted_19), [
                       [vModelCheckbox, draftVectorTextEnabled.value]
                     ]),
-                    _cache[43] || (_cache[43] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
+                    _cache[45] || (_cache[45] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
                   ], 2)
                 ])
               ], 2),
-              _cache[56] || (_cache[56] = createBaseVNode("p", { class: "field-hint" }, "关闭后向量文本索引（语义检索 / 生成向量索引 / 向量标签）功能关闭", -1)),
+              _cache[58] || (_cache[58] = createBaseVNode("p", { class: "field-hint" }, "关闭后向量文本索引（语义检索 / 生成向量索引 / 向量标签）功能关闭", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftVectorTextEnabled.value }])
               }, [
-                _cache[45] || (_cache[45] = createBaseVNode("div", { class: "field-label" }, "向量索引名", -1)),
+                _cache[47] || (_cache[47] = createBaseVNode("div", { class: "field-label" }, "向量索引名", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => draftVectorIndexName.value = $event),
                   class: "settings-input index-name",
@@ -57359,11 +57418,11 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   [vModelText, draftVectorIndexName.value]
                 ])
               ], 2),
-              _cache[57] || (_cache[57] = createBaseVNode("p", { class: "field-hint" }, "向量索引名，需在服务端 laoflchdb.yaml 的 embedding_index.indices 中预定义", -1)),
+              _cache[59] || (_cache[59] = createBaseVNode("p", { class: "field-hint" }, "向量索引名，需在服务端 laoflchdb.yaml 的 embedding_index.indices 中预定义", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftVectorTextEnabled.value }])
               }, [
-                _cache[46] || (_cache[46] = createBaseVNode("div", { class: "field-label" }, "向量模型名", -1)),
+                _cache[48] || (_cache[48] = createBaseVNode("div", { class: "field-label" }, "向量模型名", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[12] || (_cache[12] = ($event) => draftVectorModelName.value = $event),
                   class: "settings-input index-name",
@@ -57372,11 +57431,11 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   [vModelText, draftVectorModelName.value]
                 ])
               ], 2),
-              _cache[58] || (_cache[58] = createBaseVNode("p", { class: "field-hint" }, "生成文本向量的模型名，默认 bge-m3", -1)),
+              _cache[60] || (_cache[60] = createBaseVNode("p", { class: "field-hint" }, "生成文本向量的模型名，默认 bge-m3", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftVectorTextEnabled.value }])
               }, [
-                _cache[47] || (_cache[47] = createBaseVNode("div", { class: "field-label" }, "分块长度", -1)),
+                _cache[49] || (_cache[49] = createBaseVNode("div", { class: "field-label" }, "分块长度", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[13] || (_cache[13] = ($event) => draftVectorChunkSize.value = $event),
                   class: "settings-input num-input",
@@ -57392,11 +57451,11 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   ]
                 ])
               ], 2),
-              _cache[59] || (_cache[59] = createBaseVNode("p", { class: "field-hint" }, "文档按此字符数分块，每块一条向量，默认 800", -1)),
+              _cache[61] || (_cache[61] = createBaseVNode("p", { class: "field-hint" }, "文档按此字符数分块，每块一条向量，默认 800", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftVectorTextEnabled.value }])
               }, [
-                _cache[48] || (_cache[48] = createBaseVNode("div", { class: "field-label" }, "重叠长度", -1)),
+                _cache[50] || (_cache[50] = createBaseVNode("div", { class: "field-label" }, "重叠长度", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => draftVectorChunkOverlap.value = $event),
                   class: "settings-input num-input",
@@ -57411,12 +57470,12 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   ]
                 ])
               ], 2),
-              _cache[60] || (_cache[60] = createBaseVNode("p", { class: "field-hint" }, "相邻分块之间的重叠字符数，保留跨块语义，默认 100", -1)),
-              _cache[61] || (_cache[61] = createBaseVNode("div", { class: "settings-section-title" }, "向量检索", -1)),
+              _cache[62] || (_cache[62] = createBaseVNode("p", { class: "field-hint" }, "相邻分块之间的重叠字符数，保留跨块语义，默认 100", -1)),
+              _cache[63] || (_cache[63] = createBaseVNode("div", { class: "settings-section-title" }, "向量检索", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftVectorTextEnabled.value }])
               }, [
-                _cache[49] || (_cache[49] = createBaseVNode("div", { class: "field-label" }, "TopK", -1)),
+                _cache[51] || (_cache[51] = createBaseVNode("div", { class: "field-label" }, "TopK", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => draftSearchTopK.value = $event),
                   class: "settings-input num-input",
@@ -57432,11 +57491,11 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   ]
                 ])
               ], 2),
-              _cache[62] || (_cache[62] = createBaseVNode("p", { class: "field-hint" }, "每次向量检索返回的结果条数上限，默认 30", -1)),
+              _cache[64] || (_cache[64] = createBaseVNode("p", { class: "field-hint" }, "每次向量检索返回的结果条数上限，默认 30", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftVectorTextEnabled.value }])
               }, [
-                _cache[50] || (_cache[50] = createBaseVNode("div", { class: "field-label" }, "距离上限", -1)),
+                _cache[52] || (_cache[52] = createBaseVNode("div", { class: "field-label" }, "距离上限", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[16] || (_cache[16] = ($event) => draftSearchMaxDistance.value = $event),
                   class: "settings-input num-input",
@@ -57452,7 +57511,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   ]
                 ])
               ], 2),
-              _cache[63] || (_cache[63] = createBaseVNode("p", { class: "field-hint" }, "只保留距离小于该值的结果（距离越小越相关），0 表示不筛选", -1))
+              _cache[65] || (_cache[65] = createBaseVNode("p", { class: "field-hint" }, "只保留距离小于该值的结果（距离越小越相关），0 表示不筛选", -1))
             ], 512), [
               [vShow, activeTab.value === "index"]
             ]),
@@ -57460,7 +57519,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
               createBaseVNode("div", {
                 class: normalizeClass(["settings-section-head", { dimmed: !draftIndexEnabled.value }])
               }, [
-                _cache[65] || (_cache[65] = createBaseVNode("div", { class: "settings-section-title" }, "Raft 索引状态（laoflchdb-rust）", -1)),
+                _cache[67] || (_cache[67] = createBaseVNode("div", { class: "settings-section-title" }, "Raft 索引状态（laoflchdb-rust）", -1)),
                 createBaseVNode("div", _hoisted_21, [
                   createBaseVNode("span", {
                     class: normalizeClass(["section-switch-state", { on: draftIndexEnabled.value && draftRaftEnabled.value }])
@@ -57475,15 +57534,15 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 8, _hoisted_22), [
                       [vModelCheckbox, draftRaftEnabled.value]
                     ]),
-                    _cache[64] || (_cache[64] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
+                    _cache[66] || (_cache[66] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
                   ], 2)
                 ])
               ], 2),
-              _cache[73] || (_cache[73] = createBaseVNode("p", { class: "field-hint" }, "索引状态（是否已生成全文 / 向量索引）保存在 Raft；关闭后不再读写 Raft，文件树与对象列表不再显示全文、向量标签", -1)),
+              _cache[75] || (_cache[75] = createBaseVNode("p", { class: "field-hint" }, "索引状态（是否已生成全文 / 向量索引）保存在 Raft；关闭后不再读写 Raft，文件树与对象列表不再显示全文、向量标签", -1)),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field", { dimmed: !draftIndexEnabled.value || !draftRaftEnabled.value }])
               }, [
-                _cache[68] || (_cache[68] = createBaseVNode("div", { class: "field-label" }, "连接协议", -1)),
+                _cache[70] || (_cache[70] = createBaseVNode("div", { class: "field-label" }, "连接协议", -1)),
                 createBaseVNode("div", _hoisted_23, [
                   createBaseVNode("label", {
                     class: normalizeClass(["radio-option", { active: draftRaftProtocol.value === "grpc" }])
@@ -57495,7 +57554,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 512), [
                       [vModelRadio, draftRaftProtocol.value]
                     ]),
-                    _cache[66] || (_cache[66] = createBaseVNode("span", null, "gRPC", -1))
+                    _cache[68] || (_cache[68] = createBaseVNode("span", null, "gRPC", -1))
                   ], 2),
                   createBaseVNode("label", {
                     class: normalizeClass(["radio-option", { active: draftRaftProtocol.value === "rest" }])
@@ -57507,14 +57566,14 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                     }, null, 512), [
                       [vModelRadio, draftRaftProtocol.value]
                     ]),
-                    _cache[67] || (_cache[67] = createBaseVNode("span", null, "REST", -1))
+                    _cache[69] || (_cache[69] = createBaseVNode("span", null, "REST", -1))
                   ], 2)
                 ])
               ], 2),
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftRaftEnabled.value }])
               }, [
-                _cache[69] || (_cache[69] = createBaseVNode("div", { class: "field-label" }, "服务地址", -1)),
+                _cache[71] || (_cache[71] = createBaseVNode("div", { class: "field-label" }, "服务地址", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[20] || (_cache[20] = ($event) => draftRaftHost.value = $event),
                   class: "settings-input",
@@ -57527,7 +57586,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftRaftEnabled.value }])
               }, [
-                _cache[70] || (_cache[70] = createBaseVNode("div", { class: "field-label" }, "gRPC 端口", -1)),
+                _cache[72] || (_cache[72] = createBaseVNode("div", { class: "field-label" }, "gRPC 端口", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[21] || (_cache[21] = ($event) => draftRaftGrpcPort.value = $event),
                   class: "settings-input num-input",
@@ -57541,7 +57600,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftRaftEnabled.value || draftRaftProtocol.value !== "rest" }])
               }, [
-                _cache[71] || (_cache[71] = createBaseVNode("div", { class: "field-label" }, "REST 端口", -1)),
+                _cache[73] || (_cache[73] = createBaseVNode("div", { class: "field-label" }, "REST 端口", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[22] || (_cache[22] = ($event) => draftRaftRestPort.value = $event),
                   class: "settings-input num-input",
@@ -57555,7 +57614,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
               createBaseVNode("div", {
                 class: normalizeClass(["settings-field inline-field", { dimmed: !draftIndexEnabled.value || !draftRaftEnabled.value }])
               }, [
-                _cache[72] || (_cache[72] = createBaseVNode("div", { class: "field-label" }, "组名", -1)),
+                _cache[74] || (_cache[74] = createBaseVNode("div", { class: "field-label" }, "组名", -1)),
                 withDirectives(createBaseVNode("input", {
                   "onUpdate:modelValue": _cache[23] || (_cache[23] = ($event) => draftRaftGroup.value = $event),
                   class: "settings-input",
@@ -57565,11 +57624,66 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                   [vModelText, draftRaftGroup.value]
                 ])
               ], 2),
-              _cache[74] || (_cache[74] = createBaseVNode("p", { class: "field-hint" }, " 文件是否已生成全文索引 / 向量索引统一保存在 Raft：key 为 INDEX + 空字符 + 文件 blake3，value 含 has_fulltext、has_vector、doc_id、row_id 与 chunk_ids ", -1))
+              _cache[76] || (_cache[76] = createBaseVNode("p", { class: "field-hint" }, " 文件是否已生成全文索引 / 向量索引统一保存在 Raft：key 为 INDEX + 空字符 + 文件 blake3，value 含 has_fulltext、has_vector、doc_id、row_id 与 chunk_ids ", -1))
             ], 512), [
               [vShow, activeTab.value === "raft"]
             ]),
-            errorMsg.value ? (openBlock(), createElementBlock("p", _hoisted_26, toDisplayString(errorMsg.value), 1)) : createCommentVNode("", true)
+            withDirectives(createBaseVNode("div", _hoisted_26, [
+              createBaseVNode("div", _hoisted_27, [
+                _cache[78] || (_cache[78] = createBaseVNode("div", { class: "settings-section-title" }, "laoflchmd-mcp（pandoc 文档转换）", -1)),
+                createBaseVNode("div", _hoisted_28, [
+                  createBaseVNode("span", {
+                    class: normalizeClass(["section-switch-state", { on: draftMcpEnabled.value }])
+                  }, toDisplayString(draftMcpEnabled.value ? "已开启" : "已关闭"), 3),
+                  createBaseVNode("label", {
+                    class: normalizeClass(["switch", { on: draftMcpEnabled.value }])
+                  }, [
+                    withDirectives(createBaseVNode("input", {
+                      "onUpdate:modelValue": _cache[24] || (_cache[24] = ($event) => draftMcpEnabled.value = $event),
+                      type: "checkbox"
+                    }, null, 512), [
+                      [vModelCheckbox, draftMcpEnabled.value]
+                    ]),
+                    _cache[77] || (_cache[77] = createBaseVNode("span", { class: "switch-slider" }, null, -1))
+                  ], 2)
+                ])
+              ]),
+              _cache[81] || (_cache[81] = createBaseVNode("p", { class: "field-hint" }, " 启用后工具栏「导出 PDF」与文件菜单的 pandoc 导出可用；关闭只是本端停用，不影响服务本身 ", -1)),
+              createBaseVNode("div", {
+                class: normalizeClass(["settings-field inline-field", { dimmed: !draftMcpEnabled.value }])
+              }, [
+                _cache[79] || (_cache[79] = createBaseVNode("div", { class: "field-label" }, "服务地址", -1)),
+                withDirectives(createBaseVNode("input", {
+                  "onUpdate:modelValue": _cache[25] || (_cache[25] = ($event) => draftMcpEndpoint.value = $event),
+                  class: "settings-input mcp-endpoint",
+                  type: "text",
+                  placeholder: "http://127.0.0.1:8124/mcp",
+                  disabled: !draftMcpEnabled.value
+                }, null, 8, _hoisted_29), [
+                  [vModelText, draftMcpEndpoint.value]
+                ])
+              ], 2),
+              _cache[82] || (_cache[82] = createBaseVNode("p", { class: "field-hint" }, " MCP 端点（streamable HTTP），只填 http://host:port 时保存后会自动按 /mcp 访问；默认用本机 laoflchmd-mcp 的 8124 端口 ", -1)),
+              createBaseVNode("div", _hoisted_30, [
+                _cache[80] || (_cache[80] = createBaseVNode("div", { class: "field-label" }, "连通性", -1)),
+                createBaseVNode("div", _hoisted_31, [
+                  createBaseVNode("button", {
+                    class: "settings-btn compact",
+                    disabled: mcpTest.value.state === "testing" || !draftMcpEndpoint.value.trim(),
+                    onClick: testMcpConnection
+                  }, toDisplayString(mcpTest.value.state === "testing" ? "测试中…" : "测试连接"), 9, _hoisted_32),
+                  mcpTest.value.state !== "idle" ? (openBlock(), createElementBlock("span", {
+                    key: 0,
+                    class: normalizeClass(["mcp-test-result", mcpTest.value.state])
+                  }, toDisplayString(mcpTest.value.text), 3)) : createCommentVNode("", true)
+                ])
+              ]),
+              _cache[83] || (_cache[83] = createBaseVNode("div", { class: "settings-divider" }, null, -1)),
+              _cache[84] || (_cache[84] = createBaseVNode("p", { class: "field-hint" }, " 该地址同时用于导出 PDF / docx / html 等 pandoc 转换；转换在服务端完成，需先启动 laoflchmd-mcp 容器 ", -1))
+            ], 512), [
+              [vShow, activeTab.value === "extension"]
+            ]),
+            errorMsg.value ? (openBlock(), createElementBlock("p", _hoisted_33, toDisplayString(errorMsg.value), 1)) : createCommentVNode("", true)
           ], 512),
           createBaseVNode("div", { class: "settings-actions" }, [
             createBaseVNode("button", {
@@ -57586,7 +57700,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const SettingsDialog = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-142eac3b"]]);
+const SettingsDialog = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-2dfb0c05"]]);
 const _hoisted_1 = { class: "main-content" };
 const _hoisted_2 = { class: "search-drawer-header" };
 const _hoisted_3 = { class: "toast-host" };

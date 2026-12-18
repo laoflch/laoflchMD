@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   // pandoc（laoflchmd-mcp）导出 PDF：mode 决定落本地文件还是直接写 S3
   exportPdfMcp: (markdown: string, options: McpPdfOptions) =>
     ipcRenderer.invoke('export:mcpPdf', markdown, options),
-  exportPdfMcpHealth: () => ipcRenderer.invoke('export:mcpPdfHealth'),
+  exportPdfMcpHealth: (endpoint?: string) => ipcRenderer.invoke('export:mcpPdfHealth', endpoint),
 
   // Window controls
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),

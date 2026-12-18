@@ -35,14 +35,22 @@ const draftRaftProtocol = ref<IndexProtocol>('grpc')
 const draftRaftGrpcPort = ref('')
 const draftRaftRestPort = ref('')
 const draftRaftGroup = ref('')
+const draftMcpEnabled = ref(true)
+const draftMcpEndpoint = ref('')
+// 扩展「测试连接」状态
+const mcpTest = ref<{ state: 'idle' | 'testing' | 'ok' | 'err'; text: string }>({
+  state: 'idle',
+  text: ''
+})
 const errorMsg = ref('')
 
 // 设置项按用途分组，不同组用 tab 分开显示
-type SettingsTabKey = 'editor' | 'index' | 'raft'
+type SettingsTabKey = 'editor' | 'index' | 'raft' | 'extension'
 const TABS: { key: SettingsTabKey; label: string }[] = [
   { key: 'editor', label: '编辑器' },
   { key: 'index', label: '索引服务' },
-  { key: 'raft', label: 'Raft' }
+  { key: 'raft', label: 'Raft' },
+  { key: 'extension', label: '扩展' }
 ]
 const activeTab = ref<SettingsTabKey>('editor')
 const bodyEl = ref<HTMLElement | null>(null)
@@ -89,6 +97,9 @@ watch(
       draftRaftGrpcPort.value = settings.raftGrpcPort
       draftRaftRestPort.value = settings.raftRestPort
       draftRaftGroup.value = settings.raftGroup
+      draftMcpEnabled.value = settings.mcpEnabled
+      draftMcpEndpoint.value = settings.mcpEndpoint
+      mcpTest.value = { state: 'idle', text: '' }
       errorMsg.value = ''
     }
   }
@@ -163,6 +174,14 @@ function save() {
       return
     }
   }
+  if (draftMcpEnabled.value && !draftMcpEndpoint.value.trim()) {
+    fail('extension', 'laoflchmd-mcp 服务地址不能为空')
+    return
+  }
+  if (draftMcpEndpoint.value.trim() && /\s/.test(draftMcpEndpoint.value.trim())) {
+    fail('extension', 'laoflchmd-mcp 服务地址不能包含空格')
+    return
+  }
 
   settings.useCodeMirror = draftUseCodeMirror.value
   settings.indexProtocol = draftProtocol.value
@@ -186,7 +205,25 @@ function save() {
   settings.raftGrpcPort = draftRaftGrpcPort.value.trim()
   settings.raftRestPort = draftRaftRestPort.value.trim()
   settings.raftGroup = draftRaftGroup.value.trim()
+  settings.mcpEnabled = draftMcpEnabled.value
+  settings.mcpEndpoint = draftMcpEndpoint.value.trim()
   emit('close')
+}
+
+// 用草稿里的地址探活（不落库，仅验证地址填得对不对）
+async function testMcpConnection() {
+  mcpTest.value = { state: 'testing', text: '正在连接…' }
+  try {
+    const r = await window.api.exportPdfMcpHealth(draftMcpEndpoint.value.trim())
+    if (r.ok) {
+      mcpTest.value = { state: 'ok', text: `连接正常：${r.endpoint || draftMcpEndpoint.value}` }
+    } else {
+      const detail = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail)
+      mcpTest.value = { state: 'err', text: `连接失败：${detail}` }
+    }
+  } catch (e: any) {
+    mcpTest.value = { state: 'err', text: `连接失败：${e?.message || e}` }
+  }
 }
 
 function cancel() {
@@ -479,6 +516,61 @@ function cancel() {
           </div>
           <p class="field-hint">
             文件是否已生成全文索引 / 向量索引统一保存在 Raft：key 为 INDEX + 空字符 + 文件 blake3，value 含 has_fulltext、has_vector、doc_id、row_id 与 chunk_ids
+          </p>
+        </div>
+
+
+        <!-- 扩展：laoflchmd-mcp -->
+        <div v-show="activeTab === 'extension'" class="settings-pane">
+          <div class="settings-section-head">
+            <div class="settings-section-title">laoflchmd-mcp（pandoc 文档转换）</div>
+            <div class="section-switch">
+              <span class="section-switch-state" :class="{ on: draftMcpEnabled }">
+                {{ draftMcpEnabled ? '已开启' : '已关闭' }}
+              </span>
+              <label class="switch" :class="{ on: draftMcpEnabled }">
+                <input v-model="draftMcpEnabled" type="checkbox" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <p class="field-hint">
+            启用后工具栏「导出 PDF」与文件菜单的 pandoc 导出可用；关闭只是本端停用，不影响服务本身
+          </p>
+
+          <div class="settings-field inline-field" :class="{ dimmed: !draftMcpEnabled }">
+            <div class="field-label">服务地址</div>
+            <input
+              v-model="draftMcpEndpoint"
+              class="settings-input mcp-endpoint"
+              type="text"
+              placeholder="http://127.0.0.1:8124/mcp"
+              :disabled="!draftMcpEnabled"
+            />
+          </div>
+          <p class="field-hint">
+            MCP 端点（streamable HTTP），只填 http://host:port 时保存后会自动按 /mcp 访问；默认用本机 laoflchmd-mcp 的 8124 端口
+          </p>
+
+          <div class="settings-field inline-field">
+            <div class="field-label">连通性</div>
+            <div class="mcp-test-row">
+              <button
+                class="settings-btn compact"
+                :disabled="mcpTest.state === 'testing' || !draftMcpEndpoint.trim()"
+                @click="testMcpConnection"
+              >
+                {{ mcpTest.state === 'testing' ? '测试中…' : '测试连接' }}
+              </button>
+              <span v-if="mcpTest.state !== 'idle'" class="mcp-test-result" :class="mcpTest.state">
+                {{ mcpTest.text }}
+              </span>
+            </div>
+          </div>
+
+          <div class="settings-divider"></div>
+          <p class="field-hint">
+            该地址同时用于导出 PDF / docx / html 等 pandoc 转换；转换在服务端完成，需先启动 laoflchmd-mcp 容器
           </p>
         </div>
 
@@ -885,5 +977,41 @@ function cancel() {
 
 .settings-btn.primary:hover {
   background: var(--accent-hover);
+}
+
+/* 扩展 tab：地址输入与测试连接 */
+.mcp-endpoint {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+
+.mcp-test-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.settings-btn.compact {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.mcp-test-result {
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.mcp-test-result.ok {
+  color: #3fb950;
+}
+
+.mcp-test-result.err {
+  color: #f85149;
 }
 </style>

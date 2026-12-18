@@ -164,8 +164,14 @@ function toggleFind() {
       <div ref="exportMenuRef" class="export-group">
         <button
           class="tool-btn export-main"
-          :disabled="pdfExport.busy.value"
-          :title="pdfExport.busy.value ? '正在转换 PDF…' : '导出 PDF（pandoc）'"
+          :disabled="pdfExport.busy.value || !pdfExport.enabled.value"
+          :title="
+            !pdfExport.enabled.value
+              ? 'laoflchmd-mcp 已关闭，请在「设置 → 扩展」中启用'
+              : pdfExport.busy.value
+                ? '正在转换 PDF…'
+                : '导出 PDF（pandoc）'
+          "
           @click="runExport('download')"
         >
           <span class="tool-icon">
@@ -180,7 +186,7 @@ function toggleFind() {
         </button>
         <button
           class="tool-btn export-caret"
-          :disabled="pdfExport.busy.value"
+          :disabled="pdfExport.busy.value || !pdfExport.enabled.value"
           title="选择导出方式"
           @click.stop="toggleExportMenu"
         >

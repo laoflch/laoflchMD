@@ -13,11 +13,26 @@ import { createS3Client, type S3Config } from './s3'
  *   - download：弹保存对话框写本地文件
  *   - s3：用应用自己的 S3 配置直接 PutObject（可保留中文文件名）
  */
-const MCP_ENDPOINT = 'http://127.0.0.1:8124/mcp'
+const DEFAULT_MCP_ENDPOINT = 'http://127.0.0.1:8124/mcp'
+
+/** 地址容错：允许只填 http://host:port，自动补 /mcp */
+function normalizeEndpoint(endpoint?: string): string {
+  const raw = (endpoint || '').trim() || DEFAULT_MCP_ENDPOINT
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`
+  const trimmed = withScheme.replace(/\/+$/, '')
+  return /\/mcp$/i.test(trimmed) ? trimmed : `${trimmed}/mcp`
+}
+
+/** 从端点里取出 host:port，仅用于报错文案 */
+function endpointLabel(endpoint: string): string {
+  return endpoint.replace(/^https?:\/\//i, '').replace(/\/mcp$/i, '')
+}
 
 interface McpPdfOptions {
   /** 不带扩展名的文件名，用作保存对话框默认名 / S3 key */
   baseName: string
+  /** MCP 端点（设置 → 扩展里配置），缺省 http://127.0.0.1:8124/mcp */
+  endpoint?: string
   mode: 'download' | 's3'
   /** mode==='s3' 时必填 */
   s3?: { config: S3Config; bucket: string; key: string }
@@ -72,11 +87,12 @@ function findUnreachableImages(md: string): string[] {
 async function callMcpTool(
   name: string,
   args: Record<string, unknown>,
+  endpoint: string,
   timeoutMs = 300000
 ): Promise<any> {
   let res: Response
   try {
-    res = await fetch(MCP_ENDPOINT, {
+    res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -95,11 +111,11 @@ async function callMcpTool(
       throw new Error(`调用 laoflchmd-mcp 超时（>${Math.round(timeoutMs / 1000)}s），请稍后重试`)
     }
     throw new Error(
-      `连不上 laoflchmd-mcp（127.0.0.1:8124）：${e?.message || e}\n请确认 laoflchmd-mcp 容器已启动`
+      `连不上 laoflchmd-mcp（${endpointLabel(endpoint)}）：${e?.message || e}\n请确认 laoflchmd-mcp 已启动，或在「设置 → 扩展」里改服务地址`
     )
   }
 
-  if (!res.ok) throw new Error(`laoflchmd-mcp 返回 HTTP ${res.status}`)
+  if (!res.ok) throw new Error(`laoflchmd-mcp（${endpointLabel(endpoint)}）返回 HTTP ${res.status}`)
 
   const raw = await res.text()
   // streamable HTTP 可能返回 SSE（data: {...}）也可能直接返回 JSON
@@ -129,6 +145,7 @@ async function callMcpTool(
 async function convertMarkdownToPdf(
   markdown: string,
   baseName: string,
+  endpoint: string,
   toc = false
 ): Promise<{ buffer: Buffer; key: string; elapsed?: number }> {
   const key = asciiKey('pdf')
@@ -140,7 +157,7 @@ async function convertMarkdownToPdf(
     bucket: 'tmp',
     title: baseName,
     toc
-  }, 300000)
+  }, endpoint, 300000)
 
   if (!result?.success) {
     throw new Error(result?.message || result?.error || 'PDF 转换失败')
@@ -164,9 +181,15 @@ export function registerPdfExportHandlers(): void {
       options: McpPdfOptions
     ): Promise<McpPdfOutcome | null> => {
       const baseName = (options?.baseName || 'document').replace(/[\\/:*?"<>|]/g, '_')
+      const endpoint = normalizeEndpoint(options?.endpoint)
       const warnings = findUnreachableImages(markdown)
 
-      const { buffer, elapsed } = await convertMarkdownToPdf(markdown, baseName, options?.toc)
+      const { buffer, elapsed } = await convertMarkdownToPdf(
+        markdown,
+        baseName,
+        endpoint,
+        options?.toc
+      )
 
       if (options.mode === 's3') {
         if (!options.s3) throw new Error('缺少 S3 保存参数')
@@ -207,12 +230,13 @@ export function registerPdfExportHandlers(): void {
   )
 
   // 探活：导出前先确认 MCP 与 pandoc 都在，能给出更直接的报错
-  ipcMain.handle('export:mcpPdfHealth', async () => {
+  ipcMain.handle('export:mcpPdfHealth', async (_event, endpointRaw?: string) => {
+    const endpoint = normalizeEndpoint(endpointRaw)
     try {
-      const result = await callMcpTool('pandoc_health', {}, 8000)
-      return { ok: Boolean(result?.success ?? true), detail: result }
+      const result = await callMcpTool('pandoc_health', {}, endpoint, 8000)
+      return { ok: Boolean(result?.success ?? true), detail: result, endpoint }
     } catch (e: any) {
-      return { ok: false, detail: e?.message || String(e) }
+      return { ok: false, detail: e?.message || String(e), endpoint }
     }
   })
 }

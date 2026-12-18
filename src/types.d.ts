@@ -2,6 +2,8 @@ export {}
 
 interface McpPdfOptions {
   baseName: string
+  /** MCP 端点（设置 → 扩展），缺省 http://127.0.0.1:8124/mcp */
+  endpoint?: string
   mode: 'download' | 's3'
   s3?: { config: S3Config; bucket: string; key: string }
   toc?: boolean
@@ -31,7 +33,9 @@ declare global {
         markdown: string,
         options: McpPdfOptions
       ) => Promise<McpPdfOutcome | null>
-      exportPdfMcpHealth: () => Promise<{ ok: boolean; detail: unknown }>
+      exportPdfMcpHealth: (
+        endpoint?: string
+      ) => Promise<{ ok: boolean; detail: unknown; endpoint?: string }>
 
       // Window controls
       minimizeWindow: () => Promise<void>
