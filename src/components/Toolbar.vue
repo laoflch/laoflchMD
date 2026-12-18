@@ -164,13 +164,16 @@ function toggleFind() {
       <div ref="exportMenuRef" class="export-group">
         <button
           class="tool-btn export-main"
+          :class="{ 'mcp-off': pdfExport.mcpUnavailable.value }"
           :disabled="pdfExport.busy.value || !pdfExport.enabled.value"
           :title="
             !pdfExport.enabled.value
               ? 'laoflchmd-mcp 已关闭，请在「设置 → 扩展」中启用'
               : pdfExport.busy.value
                 ? '正在转换 PDF…'
-                : '导出 PDF（pandoc）'
+                : pdfExport.mcpUnavailable.value
+                  ? `laoflchmd-mcp 未运行（${pdfExport.mcpEndpoint.value}），导出 PDF 暂不可用`
+                  : '导出 PDF（pandoc）'
           "
           @click="runExport('download')"
         >
@@ -186,8 +189,9 @@ function toggleFind() {
         </button>
         <button
           class="tool-btn export-caret"
+          :class="{ 'mcp-off': pdfExport.mcpUnavailable.value }"
           :disabled="pdfExport.busy.value || !pdfExport.enabled.value"
-          title="选择导出方式"
+          :title="pdfExport.mcpUnavailable.value ? 'laoflchmd-mcp 未运行，导出 PDF 暂不可用' : '选择导出方式'"
           @click.stop="toggleExportMenu"
         >
           <span class="tool-icon">▾</span>
@@ -199,6 +203,10 @@ function toggleFind() {
           class="export-dropdown"
           :style="{ top: exportMenuPos.top + 'px', left: exportMenuPos.left + 'px' }"
         >
+          <div v-if="pdfExport.mcpUnavailable.value" class="export-banner">
+            <span class="export-banner-title">laoflchmd-mcp 未运行</span>
+            <span class="export-banner-hint">导出 PDF 暂不可用：请先启动服务（{{ pdfExport.mcpEndpoint.value }}）</span>
+          </div>
           <button class="export-item" @click="runExport('download')">
             <span class="export-item-title">导出 PDF 到本地…</span>
             <span class="export-item-hint">pandoc / xelatex 排版，中文用 Noto CJK</span>
@@ -472,6 +480,38 @@ function toggleFind() {
 }
 
 .export-item-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+/* laoflchmd-mcp 未运行：按钮置灰（仍可点，点了会先探活并给出提示） */
+.tool-btn.mcp-off {
+  opacity: 0.45;
+  color: var(--text-secondary);
+}
+
+.tool-btn.mcp-off .tool-icon svg {
+  stroke: var(--text-secondary);
+}
+
+.export-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 4px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(210, 153, 34, 0.12);
+  border: 1px solid rgba(210, 153, 34, 0.35);
+}
+
+.export-banner-title {
+  font-size: 12px;
+  color: #d29922;
+}
+
+.export-banner-hint {
   font-size: 11px;
   color: var(--text-secondary);
   word-break: break-all;

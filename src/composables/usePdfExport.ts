@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { useEditorStore } from '../stores/editor'
+import { useMcpStatusStore } from '../stores/mcpStatus'
 import { useS3Store } from '../stores/s3'
 import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
@@ -16,6 +17,7 @@ export function usePdfExport() {
   const s3 = useS3Store()
   const settings = useSettingsStore()
   const toast = useToastStore()
+  const mcp = useMcpStatusStore()
   const busy = ref(false)
 
   function baseName(): string {
@@ -58,6 +60,10 @@ export function usePdfExport() {
   })
 
   const enabled = computed(() => settings.mcpEnabled)
+  // 服务在线才真正可用：服务没启动时导出按钮显示为不可用，点击会先探活再给出明确提示
+  const mcpOnline = computed(() => mcp.online)
+  const mcpUnavailable = computed(() => settings.mcpEnabled && !mcp.online)
+  const mcpEndpoint = computed(() => settings.mcpEndpoint)
   // 导出到 S3 的前提：S3 面板已登录（connected），否则上传会拿不到可用配置
   const s3Ready = computed(() => s3.connected)
 
@@ -71,6 +77,18 @@ export function usePdfExport() {
       return
     }
     if (busy.value) return
+
+    // 服务没在跑就不发转换请求，先探一次活给出明确原因
+    if (!mcp.online) {
+      const ok = await mcp.refresh()
+      if (!ok) {
+        toast.pushToast(
+          'err',
+          `laoflchmd-mcp 未运行（${settings.mcpEndpoint}），导出 PDF 暂不可用：请先启动服务，或在「设置 → 扩展」里改地址`
+        )
+        return
+      }
+    }
 
     if (mode === 's3' && !s3.connected) {
       toast.pushToast('err', '请先登录 S3：打开左侧「S3」标签页连接成功后，再导出到 S3')
@@ -113,6 +131,8 @@ export function usePdfExport() {
       }
     } catch (e: any) {
       toast.updateToast(toastId, `导出 PDF 失败：${e?.message || e}`)
+      // 转换中途失败常见于服务挂了，顺手刷一次状态，让按钮及时变灰
+      void mcp.refresh()
     } finally {
       busy.value = false
       // 进度提示不会自动消失，这里统一收掉
@@ -120,5 +140,14 @@ export function usePdfExport() {
     }
   }
 
-  return { busy, enabled, s3Ready, exportPdf, s3TargetLabel }
+  return {
+    busy,
+    enabled,
+    mcpOnline,
+    mcpUnavailable,
+    mcpEndpoint,
+    s3Ready,
+    exportPdf,
+    s3TargetLabel
+  }
 }

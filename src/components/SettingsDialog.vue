@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
 import { useSettingsStore, type IndexProtocol } from '../stores/settings'
+import { useMcpStatusStore } from '../stores/mcpStatus'
 
 const props = defineProps<{
   open: boolean
@@ -11,6 +12,7 @@ const emit = defineEmits<{
 }>()
 
 const settings = useSettingsStore()
+const mcpStatus = useMcpStatusStore()
 
 // 本地草稿，取消时丢弃，保存时才写入 store
 const draftUseCodeMirror = ref(true)
@@ -230,6 +232,8 @@ async function testMcpConnection() {
   } catch (e: any) {
     mcpTest.value = { state: 'err', text: `连接失败：${e?.message || e}` }
   }
+  // 顺手刷新全局状态：测试通了工具栏按钮立刻恢复可用
+  void mcpStatus.refresh()
 }
 
 function cancel() {
@@ -531,8 +535,20 @@ function cancel() {
           <div class="settings-section-head">
             <div class="settings-section-title">laoflchmd-mcp（pandoc 文档转换）</div>
             <div class="section-switch">
-              <span class="section-switch-state" :class="{ on: draftMcpEnabled }">
-                {{ draftMcpEnabled ? '已开启' : '已关闭' }}
+              <span
+                class="section-switch-state"
+                :class="{
+                  on: draftMcpEnabled && mcpStatus.online,
+                  off: draftMcpEnabled && !mcpStatus.online
+                }"
+              >
+                {{
+                  draftMcpEnabled
+                    ? mcpStatus.online
+                      ? '已开启 · 服务在线'
+                      : '已开启 · 服务未运行'
+                    : '已关闭'
+                }}
               </span>
               <label class="switch" :class="{ on: draftMcpEnabled }">
                 <input v-model="draftMcpEnabled" type="checkbox" />
@@ -774,6 +790,12 @@ function cancel() {
 .section-switch-state.on {
   color: #67c23a;
   font-weight: 600;
+}
+
+/* 扩展已开启但服务没起来：用警示色区分「关了」和「开着但连不上」 */
+.section-switch-state.off {
+  color: #d29922;
+  font-weight: 500;
 }
 
 /* 直接挂在面板下的说明文字（不是字段内说明）与下一项拉开距离 */

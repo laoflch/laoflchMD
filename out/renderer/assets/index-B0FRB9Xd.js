@@ -25807,11 +25807,69 @@ function hello() {
     redo
   };
 });
+const useMcpStatusStore = /* @__PURE__ */ defineStore("mcpStatus", () => {
+  const settings = useSettingsStore();
+  const online = /* @__PURE__ */ ref(false);
+  const checking = /* @__PURE__ */ ref(false);
+  const detail = /* @__PURE__ */ ref("");
+  const checkedAt = /* @__PURE__ */ ref(0);
+  let timer = null;
+  const endpoint = computed(() => settings.mcpEndpoint);
+  const enabled = computed(() => settings.mcpEnabled);
+  const unavailable = computed(() => enabled.value && !online.value);
+  async function refresh() {
+    if (!enabled.value) {
+      online.value = false;
+      detail.value = "扩展已关闭";
+      checkedAt.value = Date.now();
+      return false;
+    }
+    if (checking.value) return online.value;
+    const target = settings.mcpEndpoint;
+    checking.value = true;
+    try {
+      const r2 = await window.api.exportPdfMcpHealth(target);
+      if (settings.mcpEndpoint !== target) return online.value;
+      online.value = Boolean(r2?.ok);
+      detail.value = r2?.detail || "";
+      checkedAt.value = Date.now();
+      return online.value;
+    } catch (e) {
+      if (settings.mcpEndpoint !== target) return online.value;
+      online.value = false;
+      detail.value = String(e?.message || e);
+      checkedAt.value = Date.now();
+      return false;
+    } finally {
+      checking.value = false;
+    }
+  }
+  function start(intervalMs = 15e3) {
+    stop();
+    void refresh();
+    timer = setInterval(() => void refresh(), intervalMs);
+    window.addEventListener("focus", onFocus);
+  }
+  function onFocus() {
+    if (enabled.value) void refresh();
+  }
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+    window.removeEventListener("focus", onFocus);
+  }
+  watch(
+    () => [settings.mcpEnabled, settings.mcpEndpoint],
+    () => void refresh()
+  );
+  return { online, checking, detail, checkedAt, endpoint, enabled, unavailable, refresh, start, stop };
+});
 function usePdfExport() {
   const store = useEditorStore();
   const s3 = useS3Store();
   const settings = useSettingsStore();
   const toast = useToastStore();
+  const mcp = useMcpStatusStore();
   const busy = /* @__PURE__ */ ref(false);
   function baseName() {
     const name2 = (store.fileName || "").replace(/\.(md|markdown|mdown|mdx)$/i, "");
@@ -25839,6 +25897,9 @@ function usePdfExport() {
     return target ? `${target.bucket}/${target.key}（${target.from}）` : "未设置目标桶：请在 S3 面板选桶，或在「设置 → 扩展」填默认桶";
   });
   const enabled = computed(() => settings.mcpEnabled);
+  const mcpOnline = computed(() => mcp.online);
+  const mcpUnavailable = computed(() => settings.mcpEnabled && !mcp.online);
+  const mcpEndpoint = computed(() => settings.mcpEndpoint);
   const s3Ready = computed(() => s3.connected);
   async function exportPdf(mode) {
     if (!settings.mcpEnabled) {
@@ -25850,6 +25911,16 @@ function usePdfExport() {
       return;
     }
     if (busy.value) return;
+    if (!mcp.online) {
+      const ok = await mcp.refresh();
+      if (!ok) {
+        toast.pushToast(
+          "err",
+          `laoflchmd-mcp 未运行（${settings.mcpEndpoint}），导出 PDF 暂不可用：请先启动服务，或在「设置 → 扩展」里改地址`
+        );
+        return;
+      }
+    }
     if (mode === "s3" && !s3.connected) {
       toast.pushToast("err", "请先登录 S3：打开左侧「S3」标签页连接成功后，再导出到 S3");
       return;
@@ -25884,12 +25955,22 @@ function usePdfExport() {
       }
     } catch (e) {
       toast.updateToast(toastId, `导出 PDF 失败：${e?.message || e}`);
+      void mcp.refresh();
     } finally {
       busy.value = false;
       setTimeout(() => toast.removeToast(toastId), 6e3);
     }
   }
-  return { busy, enabled, s3Ready, exportPdf, s3TargetLabel };
+  return {
+    busy,
+    enabled,
+    mcpOnline,
+    mcpUnavailable,
+    mcpEndpoint,
+    s3Ready,
+    exportPdf,
+    s3TargetLabel
+  };
 }
 const isOpen = /* @__PURE__ */ ref(false);
 const showReplace = /* @__PURE__ */ ref(false);
@@ -26196,18 +26277,23 @@ const _hoisted_1$b = { class: "toolbar" };
 const _hoisted_2$b = { class: "toolbar-group" };
 const _hoisted_3$b = { class: "toolbar-group" };
 const _hoisted_4$a = ["disabled", "title"];
-const _hoisted_5$9 = ["disabled"];
-const _hoisted_6$9 = { class: "export-item-hint" };
-const _hoisted_7$9 = { class: "toolbar-group formatting-group" };
-const _hoisted_8$8 = ["title", "onClick"];
-const _hoisted_9$8 = { class: "toolbar-group view-mode-group" };
+const _hoisted_5$9 = ["disabled", "title"];
+const _hoisted_6$9 = {
+  key: 0,
+  class: "export-banner"
+};
+const _hoisted_7$9 = { class: "export-banner-hint" };
+const _hoisted_8$8 = { class: "export-item-hint" };
+const _hoisted_9$8 = { class: "toolbar-group formatting-group" };
 const _hoisted_10$8 = ["title", "onClick"];
-const _hoisted_11$7 = { class: "tool-icon" };
-const _hoisted_12$6 = { class: "tool-label" };
-const _hoisted_13$5 = { class: "toolbar-group" };
-const _hoisted_14$5 = { class: "tool-icon" };
-const _hoisted_15$5 = { class: "tool-label" };
-const _hoisted_16$5 = ["title"];
+const _hoisted_11$7 = { class: "toolbar-group view-mode-group" };
+const _hoisted_12$6 = ["title", "onClick"];
+const _hoisted_13$5 = { class: "tool-icon" };
+const _hoisted_14$5 = { class: "tool-label" };
+const _hoisted_15$5 = { class: "toolbar-group" };
+const _hoisted_16$5 = { class: "tool-icon" };
+const _hoisted_17$4 = { class: "tool-label" };
+const _hoisted_18$4 = ["title"];
 const _sfc_main$c = /* @__PURE__ */ defineComponent({
   __name: "Toolbar",
   props: {
@@ -26310,14 +26396,14 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             ], -1)
           ])], 2)
         ]),
-        _cache[20] || (_cache[20] = createBaseVNode("div", { class: "toolbar-divider" }, null, -1)),
+        _cache[21] || (_cache[21] = createBaseVNode("div", { class: "toolbar-divider" }, null, -1)),
         createBaseVNode("div", _hoisted_3$b, [
           createBaseVNode("button", {
             class: "tool-btn",
             title: "新建 (Ctrl+N)",
             onClick: handleNew
           }, [..._cache[9] || (_cache[9] = [
-            createStaticVNode('<span class="tool-icon" data-v-fcd968f6><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-fcd968f6><rect x="2" y="3" width="12" height="10" rx="1" data-v-fcd968f6></rect><path d="M8 6v4M6 8h4" data-v-fcd968f6></path></svg></span><span class="tool-label" data-v-fcd968f6>新建</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-0995c102><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-0995c102><rect x="2" y="3" width="12" height="10" rx="1" data-v-0995c102></rect><path d="M8 6v4M6 8h4" data-v-0995c102></path></svg></span><span class="tool-label" data-v-0995c102>新建</span>', 2)
           ])]),
           createBaseVNode("button", {
             class: "tool-btn",
@@ -26343,14 +26429,14 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             title: "保存 (Ctrl+S)",
             onClick: handleSave
           }, [..._cache[11] || (_cache[11] = [
-            createStaticVNode('<span class="tool-icon" data-v-fcd968f6><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-fcd968f6><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-fcd968f6></path><path d="M4 5h5v4H4z" data-v-fcd968f6></path></svg></span><span class="tool-label" data-v-fcd968f6>保存</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-0995c102><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-0995c102><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-0995c102></path><path d="M4 5h5v4H4z" data-v-0995c102></path></svg></span><span class="tool-label" data-v-0995c102>保存</span>', 2)
           ])]),
           createBaseVNode("button", {
             class: "tool-btn",
             title: "另存为 (Ctrl+Shift+S)",
             onClick: handleSaveAs
           }, [..._cache[12] || (_cache[12] = [
-            createStaticVNode('<span class="tool-icon" data-v-fcd968f6><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-fcd968f6><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-fcd968f6></path><path d="M7 10V8h2v2h-2z" data-v-fcd968f6></path><path d="M3.5 8h.01" data-v-fcd968f6></path></svg></span><span class="tool-label" data-v-fcd968f6>另存为</span>', 2)
+            createStaticVNode('<span class="tool-icon" data-v-0995c102><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-0995c102><path d="M14.5 4.25V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.5a1.5 1.5 0 0 1 1.5-1.5H8l1.5 1.5h3a2 2 0 0 1 2 2.25Z" data-v-0995c102></path><path d="M7 10V8h2v2h-2z" data-v-0995c102></path><path d="M3.5 8h.01" data-v-0995c102></path></svg></span><span class="tool-label" data-v-0995c102>另存为</span>', 2)
           ])]),
           createBaseVNode("div", {
             ref_key: "exportMenuRef",
@@ -26358,21 +26444,21 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             class: "export-group"
           }, [
             createBaseVNode("button", {
-              class: "tool-btn export-main",
+              class: normalizeClass(["tool-btn export-main", { "mcp-off": unref(pdfExport).mcpUnavailable.value }]),
               disabled: unref(pdfExport).busy.value || !unref(pdfExport).enabled.value,
-              title: !unref(pdfExport).enabled.value ? "laoflchmd-mcp 已关闭，请在「设置 → 扩展」中启用" : unref(pdfExport).busy.value ? "正在转换 PDF…" : "导出 PDF（pandoc）",
+              title: !unref(pdfExport).enabled.value ? "laoflchmd-mcp 已关闭，请在「设置 → 扩展」中启用" : unref(pdfExport).busy.value ? "正在转换 PDF…" : unref(pdfExport).mcpUnavailable.value ? `laoflchmd-mcp 未运行（${unref(pdfExport).mcpEndpoint.value}），导出 PDF 暂不可用` : "导出 PDF（pandoc）",
               onClick: _cache[1] || (_cache[1] = ($event) => runExport("download"))
             }, [..._cache[13] || (_cache[13] = [
-              createStaticVNode('<span class="tool-icon" data-v-fcd968f6><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-fcd968f6><path d="M4 1.5h5l3 3V13a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 13V3a1.5 1.5 0 0 1 1.5-1.5Z" data-v-fcd968f6></path><path d="M9 1.5V5h3" data-v-fcd968f6></path><path d="M5.5 8.5h2.2a1.1 1.1 0 0 1 0 2.2H5.5V8.5Zm0 0v4.2" data-v-fcd968f6></path><path d="M10 8.5h1v4" data-v-fcd968f6></path></svg></span><span class="tool-label" data-v-fcd968f6>导出 PDF</span>', 2)
-            ])], 8, _hoisted_4$a),
+              createStaticVNode('<span class="tool-icon" data-v-0995c102><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-0995c102><path d="M4 1.5h5l3 3V13a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 13V3a1.5 1.5 0 0 1 1.5-1.5Z" data-v-0995c102></path><path d="M9 1.5V5h3" data-v-0995c102></path><path d="M5.5 8.5h2.2a1.1 1.1 0 0 1 0 2.2H5.5V8.5Zm0 0v4.2" data-v-0995c102></path><path d="M10 8.5h1v4" data-v-0995c102></path></svg></span><span class="tool-label" data-v-0995c102>导出 PDF</span>', 2)
+            ])], 10, _hoisted_4$a),
             createBaseVNode("button", {
-              class: "tool-btn export-caret",
+              class: normalizeClass(["tool-btn export-caret", { "mcp-off": unref(pdfExport).mcpUnavailable.value }]),
               disabled: unref(pdfExport).busy.value || !unref(pdfExport).enabled.value,
-              title: "选择导出方式",
+              title: unref(pdfExport).mcpUnavailable.value ? "laoflchmd-mcp 未运行，导出 PDF 暂不可用" : "选择导出方式",
               onClick: withModifiers(toggleExportMenu, ["stop"])
             }, [..._cache[14] || (_cache[14] = [
               createBaseVNode("span", { class: "tool-icon" }, "▾", -1)
-            ])], 8, _hoisted_5$9),
+            ])], 10, _hoisted_5$9),
             (openBlock(), createBlock(Teleport, { to: "body" }, [
               exportMenuOpen.value ? (openBlock(), createElementBlock("div", {
                 key: 0,
@@ -26381,10 +26467,14 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
                 class: "export-dropdown",
                 style: normalizeStyle({ top: exportMenuPos.value.top + "px", left: exportMenuPos.value.left + "px" })
               }, [
+                unref(pdfExport).mcpUnavailable.value ? (openBlock(), createElementBlock("div", _hoisted_6$9, [
+                  _cache[15] || (_cache[15] = createBaseVNode("span", { class: "export-banner-title" }, "laoflchmd-mcp 未运行", -1)),
+                  createBaseVNode("span", _hoisted_7$9, "导出 PDF 暂不可用：请先启动服务（" + toDisplayString(unref(pdfExport).mcpEndpoint.value) + "）", 1)
+                ])) : createCommentVNode("", true),
                 createBaseVNode("button", {
                   class: "export-item",
                   onClick: _cache[2] || (_cache[2] = ($event) => runExport("download"))
-                }, [..._cache[15] || (_cache[15] = [
+                }, [..._cache[16] || (_cache[16] = [
                   createBaseVNode("span", { class: "export-item-title" }, "导出 PDF 到本地…", -1),
                   createBaseVNode("span", { class: "export-item-hint" }, "pandoc / xelatex 排版，中文用 Noto CJK", -1)
                 ])]),
@@ -26392,15 +26482,15 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
                   class: normalizeClass(["export-item", { warn: !unref(pdfExport).s3Ready.value }]),
                   onClick: _cache[3] || (_cache[3] = ($event) => runExport("s3"))
                 }, [
-                  _cache[16] || (_cache[16] = createBaseVNode("span", { class: "export-item-title" }, "导出 PDF 并保存到 S3", -1)),
-                  createBaseVNode("span", _hoisted_6$9, toDisplayString(unref(pdfExport).s3Ready.value ? `目标：${unref(pdfExport).s3TargetLabel.value}` : "需先登录 S3：左侧「S3」标签页连接成功后可用"), 1)
+                  _cache[17] || (_cache[17] = createBaseVNode("span", { class: "export-item-title" }, "导出 PDF 并保存到 S3", -1)),
+                  createBaseVNode("span", _hoisted_8$8, toDisplayString(unref(pdfExport).s3Ready.value ? `目标：${unref(pdfExport).s3TargetLabel.value}` : "需先登录 S3：左侧「S3」标签页连接成功后可用"), 1)
                 ], 2)
               ], 4)) : createCommentVNode("", true)
             ]))
           ], 512)
         ]),
-        _cache[21] || (_cache[21] = createBaseVNode("div", { class: "toolbar-divider" }, null, -1)),
-        createBaseVNode("div", _hoisted_7$9, [
+        _cache[22] || (_cache[22] = createBaseVNode("div", { class: "toolbar-divider" }, null, -1)),
+        createBaseVNode("div", _hoisted_9$8, [
           (openBlock(), createElementBlock(Fragment, null, renderList(formattingTools, (tool) => {
             return createBaseVNode("button", {
               key: tool.label,
@@ -26414,11 +26504,11 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
                 class: "tool-icon",
                 style: normalizeStyle(tool.style)
               }, toDisplayString(tool.icon), 5)
-            ], 40, _hoisted_8$8);
+            ], 40, _hoisted_10$8);
           }), 64))
         ]),
-        _cache[22] || (_cache[22] = createBaseVNode("div", { class: "toolbar-divider" }, null, -1)),
-        createBaseVNode("div", _hoisted_9$8, [
+        _cache[23] || (_cache[23] = createBaseVNode("div", { class: "toolbar-divider" }, null, -1)),
+        createBaseVNode("div", _hoisted_11$7, [
           (openBlock(), createElementBlock(Fragment, null, renderList(viewModes, (mode) => {
             return createBaseVNode("button", {
               key: mode.value,
@@ -26426,18 +26516,18 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
               title: mode.label,
               onClick: ($event) => unref(store).setViewMode(mode.value)
             }, [
-              createBaseVNode("span", _hoisted_11$7, toDisplayString(mode.icon), 1),
-              createBaseVNode("span", _hoisted_12$6, toDisplayString(mode.label), 1)
-            ], 10, _hoisted_10$8);
+              createBaseVNode("span", _hoisted_13$5, toDisplayString(mode.icon), 1),
+              createBaseVNode("span", _hoisted_14$5, toDisplayString(mode.label), 1)
+            ], 10, _hoisted_12$6);
           }), 64))
         ]),
-        _cache[23] || (_cache[23] = createBaseVNode("div", { class: "toolbar-spacer" }, null, -1)),
-        createBaseVNode("div", _hoisted_13$5, [
+        _cache[24] || (_cache[24] = createBaseVNode("div", { class: "toolbar-spacer" }, null, -1)),
+        createBaseVNode("div", _hoisted_15$5, [
           createBaseVNode("button", {
             class: normalizeClass(["tool-btn", { active: unref(findReplace).isOpen.value }]),
             title: "查找 (Ctrl+F)",
             onClick: toggleFind
-          }, [..._cache[17] || (_cache[17] = [
+          }, [..._cache[18] || (_cache[18] = [
             createBaseVNode("span", { class: "tool-icon" }, [
               createBaseVNode("svg", {
                 class: "find-icon",
@@ -26462,22 +26552,22 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
             title: "切换主题 (Ctrl+Shift+T)",
             onClick: _cache[5] || (_cache[5] = ($event) => unref(store).toggleTheme())
           }, [
-            createBaseVNode("span", _hoisted_14$5, toDisplayString(unref(store).isDarkTheme ? "☀️" : "🌙"), 1),
-            createBaseVNode("span", _hoisted_15$5, toDisplayString(unref(store).isDarkTheme ? "亮色" : "暗色"), 1)
+            createBaseVNode("span", _hoisted_16$5, toDisplayString(unref(store).isDarkTheme ? "☀️" : "🌙"), 1),
+            createBaseVNode("span", _hoisted_17$4, toDisplayString(unref(store).isDarkTheme ? "亮色" : "暗色"), 1)
           ]),
           createBaseVNode("button", {
             class: "tool-btn",
             title: "关于 (Ctrl+Shift+A)",
             onClick: _cache[6] || (_cache[6] = ($event) => _ctx.$emit("about"))
-          }, [..._cache[18] || (_cache[18] = [
-            createStaticVNode('<span class="tool-icon" data-v-fcd968f6><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-fcd968f6><circle cx="8" cy="8" r="6.5" data-v-fcd968f6></circle><path d="M8 7.5V11M8 5.2v.01" data-v-fcd968f6></path></svg></span><span class="tool-label" data-v-fcd968f6>关于</span>', 2)
+          }, [..._cache[19] || (_cache[19] = [
+            createStaticVNode('<span class="tool-icon" data-v-0995c102><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#569cd6" stroke-width="1.5" data-v-0995c102><circle cx="8" cy="8" r="6.5" data-v-0995c102></circle><path d="M8 7.5V11M8 5.2v.01" data-v-0995c102></path></svg></span><span class="tool-label" data-v-0995c102>关于</span>', 2)
           ])]),
           unref(settings).indexEnabled ? (openBlock(), createElementBlock("button", {
             key: 0,
             class: normalizeClass(["tool-btn search-toggle", { active: __props.showSearch }]),
             title: __props.showSearch ? "关闭索引面板" : "打开索引面板",
             onClick: _cache[7] || (_cache[7] = ($event) => _ctx.$emit("toggle-search"))
-          }, [..._cache[19] || (_cache[19] = [
+          }, [..._cache[20] || (_cache[20] = [
             createBaseVNode("span", { class: "tool-icon search-arrow" }, [
               createBaseVNode("svg", {
                 width: "16",
@@ -26493,13 +26583,13 @@ const _sfc_main$c = /* @__PURE__ */ defineComponent({
               ])
             ], -1),
             createBaseVNode("span", { class: "tool-label" }, "索引", -1)
-          ])], 10, _hoisted_16$5)) : createCommentVNode("", true)
+          ])], 10, _hoisted_18$4)) : createCommentVNode("", true)
         ])
       ]);
     };
   }
 });
-const Toolbar = /* @__PURE__ */ _export_sfc(_sfc_main$c, [["__scopeId", "data-v-fcd968f6"]]);
+const Toolbar = /* @__PURE__ */ _export_sfc(_sfc_main$c, [["__scopeId", "data-v-0995c102"]]);
 let rangeFrom = [], rangeTo = [];
 (() => {
   let numbers = "lc,34,7n,7,7b,19,,,,2,,2,,,20,b,1c,l,g,,2t,7,2,6,2,2,,4,z,,u,r,2j,b,1m,9,9,,o,4,,9,,3,,5,17,3,1n,9,16,o,,x,1i,3,,i,,7,a,2,t,3,1k,,,7,2,2,2,3,9,,a,2,q,,2,3,1k,,,5,4,2,2,3,3,,u,2,3,,b,3,1k,,,8,,3,,3,k,2,m,6,,3,1k,,,7,2,2,2,3,7,3,a,2,u,,1n,5,3,3,,4,9,,14,5,1j,,,7,,3,,4,7,2,b,2,t,3,1k,,,7,,3,,4,7,2,b,2,f,,c,4,1j,2,,7,,3,,4,9,,a,2,t,3,1y,,4,6,,,,8,i,2,1p,,,8,c,8,2q,,,a,b,7,21,2,r,,,,,,4,2,1d,k,,2,5,b,,10,9,,2u,b,,6,n,4,4,3,g,4,d,,,3,6,,f,,jj,3,qa,4,s,3,t,2,u,2,1s,w,9,,19,3,,,39,2,y,,3a,c,4,c,63,5,1l,a,,,,,2,o,2,,1c,1a,2,c,k,5,1b,h,12,9,c,3,u,d,1k,e,1c,k,48,3,,l,4,,6,,2,3,5i,1s,ek,,5f,x,2da,3,3x,,2o,w,fe,6,2x,2,n9w,4,,a,w,2,28,2,7k,,3,,4,,n,5,4,,2b,2,1e,i,q,i,d,,12,8,p,d,18,4,1b,e,10,,1v,e,c,,8,2,1a,,1f,,,3,2,2,5,2,,,15,5,5,2,6k,8,,2,fn4,,kh,g,g,g,a6,2,gt,,6a,,45,5,1ae,3,,2,5,4,14,3,4,,4l,2,fx,4,1t,5,8t,2,25,6,1y,b,1d,4,3e,3,1h,f,15,,2,2,a,4,19,b,7,,1p,3,10,e,g,2,18,,c,3,1c,e,8,4,,2,2k,c,6,,2,,4d,c,l,4,1j,2,,7,2,2,2,3,9,,a,2,2,7,3,5,1v,9,,,2,,,4,,5,,,e,2,2a,i,n,,29,k,6j,7,2,9,r,2,2a,h,2y,d,2t,3,2,a,74,f,6t,6,,2,2,4,,,,2,3x,7,2,7,3,,s,a,14,7,,4,8,,9,b,1a,g,5i,8,5j,8,,8,2a,m,,e,3e,6,3,,,2,,7,,,1u,5,,2,,5,9n,4,9,2,,,1c,7,3,5,n,,44l,,6,f,8ug,i,1xc,5,1n,7,t4,,,1j,7,4,29,,b,2,f57,2,3mp,1a,2,n,f2,5,3,6,8,8,2,7,u,4,44,3,1iz,1j,4,1e,8,,e,,m,5,,f,11s,7,,h,2,7,,2,,5,2s,,4g,7,af,,1p,4,e4,4,72,2,6r,,2,,7,2,5,,d6,7,31,7,240,5".split(",").map((s2) => s2 ? parseInt(s2, 36) : 1);
@@ -56907,7 +56997,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
   emits: ["close"],
   setup(__props, { emit: __emit }) {
     const emit2 = __emit;
-    const version2 = /* @__PURE__ */ ref("1.0.18");
+    const version2 = /* @__PURE__ */ ref("1.0.19");
     const notes = /* @__PURE__ */ ref([]);
     onMounted(async () => {
       try {
@@ -56971,7 +57061,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const AboutDialog = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-2af61415"]]);
+const AboutDialog = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-f2f08517"]]);
 const _hoisted_1$1 = { class: "settings-dialog" };
 const _hoisted_2$1 = { class: "settings-tabs" };
 const _hoisted_3$1 = ["onClick"];
@@ -57020,6 +57110,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
     const props = __props;
     const emit2 = __emit;
     const settings = useSettingsStore();
+    const mcpStatus = useMcpStatusStore();
     const draftUseCodeMirror = /* @__PURE__ */ ref(true);
     const draftProtocol = /* @__PURE__ */ ref("rest");
     const draftGrpcHost = /* @__PURE__ */ ref("");
@@ -57217,6 +57308,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
       } catch (e) {
         mcpTest.value = { state: "err", text: `连接失败：${e?.message || e}` };
       }
+      void mcpStatus.refresh();
     }
     function cancel() {
       emit2("close");
@@ -57665,8 +57757,11 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
                 _cache[80] || (_cache[80] = createBaseVNode("div", { class: "settings-section-title" }, "laoflchmd-mcp（pandoc 文档转换）", -1)),
                 createBaseVNode("div", _hoisted_28, [
                   createBaseVNode("span", {
-                    class: normalizeClass(["section-switch-state", { on: draftMcpEnabled.value }])
-                  }, toDisplayString(draftMcpEnabled.value ? "已开启" : "已关闭"), 3),
+                    class: normalizeClass(["section-switch-state", {
+                      on: draftMcpEnabled.value && unref(mcpStatus).online,
+                      off: draftMcpEnabled.value && !unref(mcpStatus).online
+                    }])
+                  }, toDisplayString(draftMcpEnabled.value ? unref(mcpStatus).online ? "已开启 · 服务在线" : "已开启 · 服务未运行" : "已关闭"), 3),
                   createBaseVNode("label", {
                     class: normalizeClass(["switch", { on: draftMcpEnabled.value }])
                   }, [
@@ -57757,7 +57852,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const SettingsDialog = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-8b310fc3"]]);
+const SettingsDialog = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-aab30003"]]);
 const _hoisted_1 = { class: "main-content" };
 const _hoisted_2 = { class: "search-drawer-header" };
 const _hoisted_3 = { class: "toast-host" };
@@ -57773,6 +57868,7 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
     const settings = useSettingsStore();
     const toastStore = useToastStore();
     const pdfExport = usePdfExport();
+    const mcpStatus = useMcpStatusStore();
     const showSidebar = /* @__PURE__ */ ref(false);
     const sidebarTab = /* @__PURE__ */ ref("files");
     const searchOpen = /* @__PURE__ */ ref(false);
@@ -57886,6 +57982,7 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
         cleanupFns.push(cleanup);
       }
       window.api.rendererReady?.();
+      mcpStatus.start();
     });
     function onGlobalKeydown(e) {
       if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "s") {
@@ -57929,6 +58026,7 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
     }
     onUnmounted(() => {
       cleanupFns.forEach((fn) => fn());
+      mcpStatus.stop();
       document.removeEventListener("keydown", onGlobalKeydown);
     });
     watch(() => store.fileName, (name2) => {

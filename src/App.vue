@@ -4,6 +4,7 @@ import { useEditorStore } from './stores/editor'
 import { useToastStore } from './stores/toast'
 import { usePdfExport } from './composables/usePdfExport'
 import { useSettingsStore } from './stores/settings'
+import { useMcpStatusStore } from './stores/mcpStatus'
 import { useFindReplace } from './composables/useFindReplace'
 import { useDragDivider } from './composables/useDragDivider'
 import TitleBar from './components/TitleBar.vue'
@@ -19,6 +20,7 @@ const findReplace = useFindReplace()
 const settings = useSettingsStore()
 const toastStore = useToastStore()
 const pdfExport = usePdfExport()
+const mcpStatus = useMcpStatusStore()
 
 // 主题 class 同时挂到 <html>：Teleport 到 body 的浮层（如导出下拉）才能拿到深色变量
 function syncThemeClass(dark: boolean) {
@@ -157,6 +159,9 @@ onMounted(async () => {
 
   // 所有监听都挂好了，通知主进程投递启动时带过来的路径
   window.api.rendererReady?.()
+
+  // 定时探活 laoflchmd-mcp：服务没启动时导出 PDF 显示为不可用
+  mcpStatus.start()
 })
 
 // Global keyboard shortcuts
@@ -210,6 +215,7 @@ if (typeof document !== 'undefined') {
 
 onUnmounted(() => {
   cleanupFns.forEach(fn => fn())
+  mcpStatus.stop()
   document.removeEventListener('keydown', onGlobalKeydown)
 })
 
